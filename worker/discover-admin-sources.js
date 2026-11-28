@@ -1,8 +1,8 @@
-import { json, parseJsonBody, sameBlog, cleanFeedUrl } from './utils.js'
+import { json, parseJsonBody, sameBlog, cleanFeedUrl, bareHost, blogDomain } from './utils.js'
 import { isFullText } from './feed-stats.js'
 import { makeId, getSourceData, deleteSourceData, getAllSourceUrls } from './db-sources.js'
 import { getFeed, saveFeed, getFeeds, removeFromIndex, getFeedsBySourceUrl, generateUniqueSlug, slugify } from './db-feeds.js'
-import { isBlocked, isUrlBlocked, getPending, savePending, getBlocked, saveBlocked } from './db-moderation.js'
+import { isBlocked, isUrlBlocked, getPending, savePending, getBlocked, saveBlocked, addDismissedDomain } from './db-moderation.js'
 import { deletePostTags } from './db-search.js'
 import { fetchAndSaveSource, applySourceDatas, fetchSource } from './fetch-source.js'
 import { addSourceToPlaylist } from './discover-admin-playlists.js'
@@ -47,7 +47,8 @@ export const handlePendingReject = async (req, db) => {
   const pending = await getPending(db)
   const updated = pending.filter(p => p.url !== url)
   if (updated.length === pending.length) return json({ error: 'not found' }, 404)
-  await savePending(db, updated)
+  // a no is a review - curate shouldn't suggest it again
+  await Promise.all([savePending(db, updated), addDismissedDomain(db, bareHost(url))])
   return json({ ok: true })
 }
 
@@ -210,9 +211,12 @@ export const handleSourceDelete = async (req, db) => {
   const url = cleanFeedUrl(body.url)
   if (!url) return json({ error: 'url required' }, 400)
 
-  const affected = await getFeedsBySourceUrl(db, url)
+  const [affected, data] = await Promise.all([getFeedsBySourceUrl(db, url), getSourceData(db, url)])
+  // a cut blog was reviewed - without this curate offers it right back
+  const home = blogDomain(url, data)
   await Promise.all([
     ...affected.map(f => { f.sources = f.sources.filter(s => s !== url); return saveFeed(db, f) }),
+    home ? addDismissedDomain(db, home) : Promise.resolve(),
     deleteSourceData(db, url),
     deletePostTags(db, url)
   ])

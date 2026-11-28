@@ -1,6 +1,6 @@
 // Curate suggestions: blogs your blogs link to, found, read and checked
 // by machine, so the list you see is only ones worth a look.
-import { getBlocked, getDismissedDomains, getCandidates, saveCandidates, isUrlBlocked } from './db-moderation.js'
+import { getBlocked, getDismissedDomains, getCandidates, saveCandidates, isUrlBlocked, getPending } from './db-moderation.js'
 import { getSourceDataBulk } from './db-sources.js'
 import { getCronState, setCronState } from './db-auth.js'
 import { feedStats, rejectReason, consentSignals } from './feed-stats.js'
@@ -110,6 +110,23 @@ const quietFirst = (a, b) => (a.score - b.score) || String(b.firstSeen || '').lo
 // rows hold feed urls, so both spellings land on the same key
 const voters = sources => new Set(sources.map(s => bareHost(s) || s)).size
 
+// site.sebasmonia.com is curated, so sebasmonia.com is the same person.
+// walks the candidate's parents and checks its children, both ways
+export const sameSite = (known) => {
+  const parents = new Set()
+  for (const k of known) {
+    const p = k.split('.')
+    for (let i = 1; i < p.length - 1; i++) parents.add(p.slice(i).join('.'))
+  }
+  return domain => {
+    if (!domain) return false
+    if (known.has(domain) || parents.has(domain)) return true
+    const p = domain.split('.')
+    for (let i = 1; i < p.length - 1; i++) if (known.has(p.slice(i).join('.'))) return true
+    return false
+  }
+}
+
 export const buildCurateCandidates = async (db, sourceUrls, freshData, _probe = probeCandidate, myDomain, _random = Math.random, { probes = PROBES_PER_RUN, now: nowMs = Date.now() } = {}) => {
   if (!freshData.size) return { probed: 0, passed: 0 }
 
@@ -118,6 +135,9 @@ export const buildCurateCandidates = async (db, sourceUrls, freshData, _probe = 
   // site and posts live. without this every feedburner blog was one voter,
   // and a curated blog could show up as a candidate for itself
   for (const [url, data] of freshData) knownDomains.add(blogDomain(url, data))
+  // waiting in pending is already reviewed, or about to be
+  for (const p of await getPending(db)) knownDomains.add(bareHost(p.url))
+  const isKnown = sameSite(knownDomains)
 
   const dismissed = new Set(await getDismissedDomains(db))
   const blocked = await getBlocked(db)
@@ -139,7 +159,7 @@ export const buildCurateCandidates = async (db, sourceUrls, freshData, _probe = 
           const domain = link.hostname.replace(/^www\./, '')
           if (domain === fromDomain) continue
           if (VIDEO_DOMAINS.has(domain) || SKIP_CURATE_DOMAINS.has(domain)) continue
-          if (knownDomains.has(domain) || isOut(domain)) continue
+          if (isKnown(domain) || isOut(domain)) continue
           if (!domainSources.has(domain)) domainSources.set(domain, new Set())
           domainSources.get(domain).add(fromDomain)
         } catch {}
@@ -189,7 +209,11 @@ export const buildCurateCandidates = async (db, sourceUrls, freshData, _probe = 
   const probeOne = async ({ domain, score, sources }) => {
     const found = await _probe(domain, myDomain)
     const stats = found ? feedStats(found, domain, knownDomains) : null
-    const rejected = stats ? rejectReason(stats, nowMs) : null
+    // an alias host can lead to a blog we have. rachelandrewcouk.onyx-sites.io
+    // is rachelandrew.co.uk, and the feed it hands back says so
+    const home = found ? blogDomain(found.feedUrl, found) : null
+    const alias = home && home !== domain && (isKnown(home) || isOut(home))
+    const rejected = alias ? `same blog as ${home}` : stats ? rejectReason(stats, nowMs) : null
     // a re-probed row keeps its votes and first sighting
     const prev = candidates.find(c => c.domain === domain)
     return { domain, score: prev?.score ?? score, sources: prev?.sources ?? sources, firstSeen: prev?.firstSeen || now, probedAt: now, feedUrl: found?.feedUrl || null, stats, rejected }
@@ -199,10 +223,20 @@ export const buildCurateCandidates = async (db, sourceUrls, freshData, _probe = 
     live.push(...await Promise.all(newToProbe.slice(i, i + PROBE_CONCURRENCY).map(probeOne)))
   }
 
-  // no cap - the checks cull, and a stored row is a probe never repeated
-  await saveCandidates(db, live)
   const probedNow = live.slice(live.length - newToProbe.length)
-  return { probed: newToProbe.length, passed: probedNow.filter(c => c.feedUrl && !c.rejected).length }
+  const passed = probedNow.filter(c => c.feedUrl && !c.rejected).length
+
+  // probing takes a minute and the queue is open meanwhile. saving the list
+  // read at the start put back anything dismissed or approved during it
+  const fresh = new Set(newToProbe.map(c => c.domain))
+  const [storedNow, dismissedNow] = await Promise.all([getCandidates(db), getDismissedDomains(db)])
+  const stillStored = new Set(storedNow.map(c => c.domain))
+  const goneNow = new Set(dismissedNow)
+  const keep = live.filter(c => !goneNow.has(c.domain) && (fresh.has(c.domain) || stillStored.has(c.domain)))
+
+  // no cap - the checks cull, and a stored row is a probe never repeated
+  await saveCandidates(db, keep)
+  return { probed: newToProbe.length, passed }
 }
 
 // daily: it scores against every source's stored posts, not just this

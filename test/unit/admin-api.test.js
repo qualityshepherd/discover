@@ -110,6 +110,21 @@ test('curate: dismissing removes the candidate and remembers the domain', async 
   t.deepEqual(rows(db, 'SELECT domain FROM dismissed_domains').map(r => r.domain), ['meh.test'])
 })
 
+test('delete source: the cut blog is remembered so curate does not offer it back', async t => {
+  const { db, call } = await setup()
+  await saveSourceData(db, 'https://feeds.feedburner.com/cut', { siteUrl: 'https://cut.test/', posts: [] })
+  await call('DELETE', '/api/discover/admin/source', { url: 'https://feeds.feedburner.com/cut' })
+  t.deepEqual(rows(db, 'SELECT domain FROM dismissed_domains').map(r => r.domain), ['cut.test'])
+})
+
+test('reject pending: the blog is remembered so curate does not offer it back', async t => {
+  const { db, call } = await setup()
+  await savePending(db, [{ url: 'https://www.nope.test/feed', title: 'nope', submittedAt: '2026-11-28' }])
+  await call('DELETE', '/api/discover/admin/pending', { url: 'https://www.nope.test/feed' })
+  t.is((await getPending(db)).length, 0)
+  t.deepEqual(rows(db, 'SELECT domain FROM dismissed_domains').map(r => r.domain), ['nope.test'])
+})
+
 // adding a source
 
 test('add source: a second feed from a blog already here asks first and fetches nothing', async t => {

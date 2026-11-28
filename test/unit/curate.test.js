@@ -2,7 +2,7 @@ import { unit as test } from '../testpup.js'
 import { makeDb } from '../helpers/db.js'
 import { DAY, goodPosts, feedOf, makePost, makeFreshData } from '../helpers/feeds.js'
 import { buildCurateCandidates, maybeBuildCurateCandidates, PROBES_PER_RUN, findFeedLink, probeFeedUrl } from '../../worker/curate.js'
-import { getCandidates, saveCandidates, addDismissedDomain, saveBlocked } from '../../worker/db-moderation.js'
+import { getCandidates, saveCandidates, addDismissedDomain, saveBlocked, savePending } from '../../worker/db-moderation.js'
 
 const noProbe = async () => null
 const feedProbe = async () => feedOf(goodPosts())
@@ -411,4 +411,50 @@ test('probeFeedUrl: hands back the homepage it already read', async t => {
   const seen = {}
   t.is(await probeFeedUrl('blog.com', 'x', f, seen), 'https://blog.com/feed.xml')
   t.ok(seen.html.includes('noai'))
+})
+
+test('buildCurateCandidates: the bare domain of a curated subdomain is the same blog', async t => {
+  const db = await seedDb()
+  const freshData = makeFreshData([['https://a.com/feed', ['https://sebasmonia.com/x', 'https://blog.rachel.uk/y']]])
+  await buildCurateCandidates(db, ['https://a.com/feed', 'https://site.sebasmonia.com/feed.xml', 'https://rachel.uk/feed'], freshData, feedProbe)
+  t.deepEqual(await getCandidates(db), [])
+})
+
+test('buildCurateCandidates: an alias host whose feed is a curated blog is a no, not a suggestion', async t => {
+  const db = await seedDb()
+  const freshData = makeFreshData([['https://a.com/feed', ['https://rachel.onyx-sites.io/x']]])
+  const probe = async () => feedOf(goodPosts(), { feedUrl: 'https://rachel.uk/feed/', siteUrl: 'https://rachel.uk/' })
+  await buildCurateCandidates(db, ['https://a.com/feed', 'https://rachel.uk/feed'], freshData, probe)
+  const [c] = await getCandidates(db)
+  t.is(c.domain, 'rachel.onyx-sites.io')
+  t.is(c.rejected, 'same blog as rachel.uk')
+})
+
+test('buildCurateCandidates: a feed waiting in pending is not a candidate', async t => {
+  const db = await seedDb()
+  await savePending(db, [{ url: 'https://waiting.com/feed', title: 'waiting.com', submittedAt: '2026-11-28' }])
+  const freshData = makeFreshData([['https://a.com/feed', ['https://waiting.com/x']]])
+  await buildCurateCandidates(db, [], freshData, feedProbe)
+  t.deepEqual(await getCandidates(db), [])
+})
+
+test('buildCurateCandidates: dismissing during a rebuild sticks', async t => {
+  const db = await seedDb({ candidates: [{ domain: 'meh.com', feedUrl: 'https://meh.com/feed', score: 1, sources: ['a.com'], stats: { posts: 4 } }] })
+  const freshData = makeFreshData([['https://a.com/feed', ['https://meh.com/x', 'https://new.com/y']]])
+  // the probe is the slow part; dismiss while it runs, like the admin page does
+  const probe = async () => {
+    await saveCandidates(db, [])
+    await addDismissedDomain(db, 'meh.com')
+    return feedOf(goodPosts())
+  }
+  await buildCurateCandidates(db, [], freshData, probe)
+  t.deepEqual((await getCandidates(db)).map(c => c.domain), ['new.com'])
+})
+
+test('buildCurateCandidates: approving during a rebuild sticks', async t => {
+  const db = await seedDb({ candidates: [{ domain: 'yes.com', feedUrl: 'https://yes.com/feed', score: 1, sources: ['a.com'], stats: { posts: 4 } }] })
+  const freshData = makeFreshData([['https://a.com/feed', ['https://yes.com/x', 'https://new.com/y']]])
+  const probe = async () => { await saveCandidates(db, []); return feedOf(goodPosts()) }
+  await buildCurateCandidates(db, [], freshData, probe)
+  t.deepEqual((await getCandidates(db)).map(c => c.domain), ['new.com'])
 })

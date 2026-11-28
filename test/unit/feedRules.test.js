@@ -103,6 +103,15 @@ test('sanitizeContent: strips <base> tag', t => {
   t.ok(result.includes('hello'))
 })
 
+// geoffreylitt.com's feed ships a redirect page as a post
+test('sanitizeContent: strips meta refresh and link tags', t => {
+  const html = "<!DOCTYPE html> <html> <head> <meta charset='utf-8'> <meta content='0; url=https://www.inkandswitch.com/essay/malleable-software/' http-equiv='refresh'> <link rel='stylesheet' href='https://x.com/a.css'> <title>Redirecting…</title> </head> <body> <p> This essay lives at <a href='https://www.inkandswitch.com/essay/malleable-software/'>Ink & Switch.</a> </p> </body> </html>"
+  const result = sanitizeContent(html)
+  t.falsy(/<meta/i.test(result))
+  t.falsy(/<link/i.test(result))
+  t.ok(result.includes('This essay lives at'))
+})
+
 test('sanitizeContent: strips <object> and <embed>', t => {
   const result = sanitizeContent('<object data="x.swf"></object><embed src="y.swf"><p>hello</p>')
   t.falsy(result.includes('<object'))

@@ -116,6 +116,8 @@ export const sanitizeContent = (str, base = null) => {
         .replace(/<\/?ins>/gi, '')
         .replace(/\s+style=(["'])[^"']*\1/gi, '')
         .replace(/<base[^>]*\/?>/gi, '')
+        // a meta refresh inserted into the page still redirects it
+        .replace(/<(meta|link)\b[^>]*\/?>/gi, '')
         .replace(/<input[^>]*\/?>/gi, '')
         .replace(/<object[\s\S]*?<\/object>/gi, '')
         .replace(/<embed[^>]*\/?>/gi, '')

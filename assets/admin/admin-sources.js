@@ -1,5 +1,6 @@
 import { api, $, escHtml, timeAgo, ICON_EXTERNAL, ICON_TRASH, ICON_REFRESH } from './admin-utils.js'
 import { renderDcEntries, playlists } from './admin-playlists.js'
+import { sourceOrder } from './source-order.js'
 
 const DEAD_MS = 18 * 30.5 * 24 * 60 * 60 * 1000
 const fmtDate = (iso) => iso ? new Date(iso).toLocaleDateString('en', { month: 'short', year: 'numeric' }) : null
@@ -34,8 +35,7 @@ export async function renderDcSources () {
     if (!urlToMixes[url]) urlToMixes[url] = []
     urlToMixes[url].push(e)
   }))
-  const rank = s => s.statusCode === 200 && s.hasPosts ? 2 : s.statusCode === 200 ? 1 : 0
-  const sorted = [...sources].sort((a, b) => rank(a) - rank(b) || a.url.localeCompare(b.url))
+  const sorted = [...sources].sort(sourceOrder)
   const playlistOptions = [...playlists()].sort((a, b) => a.title.localeCompare(b.title)).map(e => `<option value="${escHtml(e.id)}">${escHtml(e.title)}</option>`).join('')
 
   el.innerHTML = sorted.map(s => {

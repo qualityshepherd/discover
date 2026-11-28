@@ -1,6 +1,6 @@
 import { api, $, escHtml, timeAgo, ICON_EXTERNAL, ICON_TRASH, ICON_REFRESH } from './admin-utils.js'
 import { renderDcEntries, playlists } from './admin-playlists.js'
-import { sourceOrder } from './source-order.js'
+import { sourceOrder, quietOrder } from './source-order.js'
 
 const DEAD_MS = 18 * 30.5 * 24 * 60 * 60 * 1000
 const fmtDate = (iso) => iso ? new Date(iso).toLocaleDateString('en', { month: 'short', year: 'numeric' }) : null
@@ -43,7 +43,7 @@ export async function renderDcSources () {
     const badgesHtml = playlists.map(m =>
       `<span class="dc-mix-badge" data-url="${escHtml(s.url)}" data-id="${escHtml(m.id)}" data-title="${escHtml(m.title)}">${escHtml(m.title)}<button class="dc-mix-remove" aria-label="Remove from ${escHtml(m.title)}">✕</button></span>`
     ).join('')
-    return `<div class="post-row dc-source-row">
+    return `<div class="post-row dc-source-row" data-url="${escHtml(s.url)}">
       ${sourceStatusDot(s)}
       <div class="post-row-title truncate" style="flex:1;min-width:0">
         <button class="dc-source-edit truncate" data-url="${escHtml(s.url)}" title="${escHtml(s.url)}">${escHtml(s.url)}</button>
@@ -162,6 +162,10 @@ export async function renderDcSources () {
         (status === 'null' && cls.includes('status-null'))
       row.style.display = matchQ && matchP && matchS ? '' : 'none'
     })
+    // stale/dead read oldest first; every other view keeps the default order
+    const order = status === 'inactive' || status === 'dead' ? [...sources].sort(quietOrder) : sorted
+    const rows = new Map([...el.querySelectorAll('.dc-source-row')].map(r => [r.dataset.url, r]))
+    order.forEach(s => { const r = rows.get(s.url); if (r) el.appendChild(r) })
   }
 
   const searchEl = $('dc-sources-search')

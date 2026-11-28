@@ -31,11 +31,20 @@ const median = nums => {
 // Full text is discover's rule, not a guess: most posts end in "read more",
 // or the typical post is too short to be the whole thing. Substack's paid
 // posts show up here as teasers, which is the point.
+// a summary is one run of text, inline links at most. a whole post has
+// paragraphs - raw or entity-escaped. the img/audio discover appends to a
+// post isn't the author's markup, so it doesn't count
+const BLOCK = /<(p|br|div|h[1-6]|li|blockquote|pre|img|figure|table|hr)\b|&lt;(p|br|div|h[1-6]|li|blockquote|pre|img|figure|table|hr)\b/i
+const OURS = /<(img|audio) [^>]*style="[^"]*margin-top:[^"]*"[^>]*>(<\/audio>)?$/
+const isFlat = p => !BLOCK.test((p.content || '').replace(OURS, ''))
+
 export const isFullText = (posts) => {
-  const texts = (posts || []).map(postText).filter(Boolean)
-  if (!texts.length) return false
+  const withText = (posts || []).filter(p => postText(p))
+  if (!withText.length) return false
+  const texts = withText.map(postText)
   const teasers = texts.filter(t => READ_MORE.test(t)).length
   if (teasers / texts.length >= 0.5) return false
+  if (withText.filter(isFlat).length / withText.length >= 0.5) return false
   return median(texts.map(t => t.length)) >= FULL_TEXT_MIN_CHARS
 }
 

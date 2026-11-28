@@ -213,3 +213,11 @@ test('FeedParser: path-style categories tag by their last part; slashes mid-name
   const [post] = parseFeed(xml, { url: 'https://m.test/feed' })
   t.deepEqual(post.tags, ['horror', 'coding', 'aiml'])
 })
+
+test('FeedParser: heading anchors in an entity-escaped feed are not hashtags', t => {
+  const xml = `<rss version="2.0"><channel><title>Sean</title>
+  <item><title>A</title><link>https://s.test/a</link><content:encoded>&lt;h2 id=&quot;conclusion&quot;&gt;Conclusion&lt;a href=&quot;#conclusion&quot;&gt;#&lt;/a&gt;&lt;/h2&gt;&lt;p&gt;real #tag here&lt;/p&gt;</content:encoded></item>
+  </channel></rss>`
+  const [post] = parseFeed(xml, { url: 'https://s.test/rss.xml' })
+  t.deepEqual(post.tags, ['tag'])
+})

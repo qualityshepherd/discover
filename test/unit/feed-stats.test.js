@@ -26,6 +26,21 @@ test('isFullText: a typical post too short to be the whole thing fails', t => {
   t.falsy(isFullText(Array.from({ length: 5 }, () => ({ content: '<p>A two-line summary of the post.</p>' }))))
 })
 
+test('isFullText: long hand-written summaries with no paragraphs are excerpts', t => {
+  const summary = { content: 'A summary of the post that runs on for a while. '.repeat(14) + '<a href="/x">a link</a>.' }
+  t.falsy(isFullText([summary, summary, summary]))
+})
+
+test('isFullText: the image discover appends is not a paragraph', t => {
+  const summary = { content: 'A summary of the post that runs on for a while. '.repeat(14) + '<img src="https://x.test/a.jpg" loading="lazy" style="max-width:100%;display:block;margin-top:0.5em;">' }
+  t.falsy(isFullText([summary, summary]))
+})
+
+test('isFullText: entity-escaped paragraphs still count', t => {
+  const escaped = { content: '&lt;p&gt;' + 'word '.repeat(160) + '&lt;/p&gt;' }
+  t.ok(isFullText([escaped, escaped]))
+})
+
 // the machine's checks
 
 test('feedStats: pace is posts over the span the feed covers', t => {

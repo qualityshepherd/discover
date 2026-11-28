@@ -62,7 +62,9 @@ export const extractPostTags = (categoryXml, content) => {
     if (n.length >= 2 && !HEX_COLOR.test(n) && !HEX_ENTITY.test(n) && !FOOTNOTE.test(n)) tags.add(n)
   }
   if (content) {
-    const text = content.replace(/<[^>]*>/g, ' ')
+    // escaped feeds (&lt;a href=&quot;#conclusion&quot;&gt;) keep their markup
+    // past the tag strip, and every heading anchor became a hashtag
+    const text = decodeEntities(content).replace(/<[^>]*>/g, ' ')
     for (const [, t] of text.matchAll(CONTENT_TAG_RE)) {
       const n = normalizeTag(t)
       if (n.length >= 2 && !HEX_COLOR.test(n) && !HEX_ENTITY.test(n) && !FOOTNOTE.test(n)) tags.add(n)

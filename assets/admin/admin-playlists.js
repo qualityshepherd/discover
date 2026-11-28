@@ -91,8 +91,16 @@ function bindDcEntryRows (el) {
     if (wrap.dataset.editing && !wrap.dataset.escBound) {
       wrap.dataset.escBound = '1'
       const cancel = wrap.querySelector('[data-action="cancel"]')
+      const save = wrap.querySelector('[data-action="save"]')
       wrap.querySelector('.dc-edit-title')?.focus()
-      wrap.addEventListener('keydown', e => { if (e.key === 'Escape') cancel?.click() })
+      wrap.addEventListener('keydown', e => {
+        if (e.key === 'Escape') cancel?.click()
+        // enter in any of the text fields saves, same as the button
+        if (e.key === 'Enter' && e.target.matches('.dc-edit-title, .dc-edit-tags, .dc-edit-description, .dc-edit-slug')) {
+          e.preventDefault()
+          save?.click()
+        }
+      })
     }
 
     btn.addEventListener('click', async () => {

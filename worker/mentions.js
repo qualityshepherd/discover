@@ -1,6 +1,6 @@
 // Public mentions endpoints: an RSS feed per blog, and the JSON the footer
 // embed asks for. Both read the same mentions table.
-import { json, xmlAttr, blogDomain } from './utils.js'
+import { json, xmlAttr, blogDomain, isoDate } from './utils.js'
 import { makeId, getAllSourceUrls, getSourceData } from './db-sources.js'
 import { getMentions, getMentionsForUrl, getRecentMentionLinks } from './db-mentions.js'
 import { EDGE_CACHE_CONTROL } from './cache.js'
@@ -30,11 +30,6 @@ const decodeAmp = (u) => {
   let s = u
   for (let i = 0; i < 5 && s.includes('&amp;'); i++) s = s.replace(/&amp;/g, '&')
   return s
-}
-
-const isoDate = (d) => {
-  const t = Date.parse(d || '')
-  return Number.isNaN(t) ? null : new Date(t).toISOString()
 }
 
 export const handleMentionsOutbound = async (db, now = Date.now()) => {

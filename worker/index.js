@@ -14,10 +14,9 @@ import { isEdgeCacheable, withEdgeCache } from './cache.js'
 // instead of an external file like everything else.
 export const THEME_INIT_SCRIPT_HASH = "'sha256-bvBIUAeQ2tzEYRLy8ZwPtRT/ss5nYHCavo4Wt0GU1do='"
 
-// Report-only for now - logs violations to the browser console without
-// blocking anything. Once that's been watched for a few days with nothing
-// unexpected showing up, this becomes the real Content-Security-Policy.
-const CSP_REPORT_ONLY = [
+// enforced. feed html is sanitized, but if something slips past the
+// sanitizer this is what stops an injected handler from running
+const CSP = [
   "default-src 'self'",
   `script-src 'self' ${THEME_INIT_SCRIPT_HASH}`,
   "style-src 'self' 'unsafe-inline'",
@@ -27,13 +26,13 @@ const CSP_REPORT_ONLY = [
   'media-src https:',
   "object-src 'none'",
   "base-uri 'self'",
-  "form-action 'self'"
+  "form-action 'self'",
+  'upgrade-insecure-requests'
 ].join('; ')
 
 const SEC_HEADERS = {
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains; preload',
-  'Content-Security-Policy': 'upgrade-insecure-requests',
-  'Content-Security-Policy-Report-Only': CSP_REPORT_ONLY,
+  'Content-Security-Policy': CSP,
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'SAMEORIGIN',
   'Referrer-Policy': 'strict-origin-when-cross-origin'

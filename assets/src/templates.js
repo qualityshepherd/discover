@@ -1,4 +1,4 @@
-import { stripHtml, blurb, extractFirstImage, sourceLabel } from './feedRules.js'
+import { stripHtml, blurb, extractFirstImage, sourceLabel, escHtml } from './feedRules.js'
 
 const formatDate = (dateStr) => {
   try {
@@ -33,24 +33,24 @@ export const feedsItemTemplate = (item) => {
   const contentForBlurb = (item.content || '').replace(/<style[\s\S]*?<\/style>/gi, '')
   const text = blurb(contentForBlurb)
 
-  const sourceName = sourceLabel(item.author, item.feed?.title || domain)
+  const sourceName = escHtml(sourceLabel(item.author, item.feed?.title || domain))
   const playlistBadge = item.playlists?.length
-    ? item.playlists.map(p => `<a class="feed-playlist-badge" href="/discover/${p.slug || p.id}">${p.title}</a>`).join('')
+    ? item.playlists.map(p => `<a class="feed-playlist-badge" href="/discover/${escHtml(p.slug || p.id)}">${escHtml(p.title)}</a>`).join('')
     : (item.fromPlaylist && item.fromPlaylistId
-        ? `<a class="feed-playlist-badge" href="/discover/${item.fromPlaylistSlug || item.fromPlaylistId}">in: ${item.fromPlaylist}</a>`
+        ? `<a class="feed-playlist-badge" href="/discover/${escHtml(item.fromPlaylistSlug || item.fromPlaylistId)}">in: ${escHtml(item.fromPlaylist)}</a>`
         : '')
 
   return `
-  <div class="post feed-post" data-url="${url}" data-feed-url="${safeUrl(item.feed?.url || '')}">
+  <div class="post feed-post" data-url="${escHtml(url)}" data-feed-url="${escHtml(safeUrl(item.feed?.url || ''))}">
     <div class="feed-meta">
       ${avatar ? `<img class="feed-avatar" src="${avatar}" alt="">` : ''}
       ${url
-        ? `<a class="feed-source-name" href="${url}" target="_blank" rel="noopener" title="${sourceName}">${sourceName}</a>`
+        ? `<a class="feed-source-name" href="${escHtml(url)}" target="_blank" rel="noopener" title="${sourceName}">${sourceName}</a>`
         : `<span class="feed-source-name" title="${sourceName}">${sourceName}</span>`}
-      <span class="date">${dateStr}</span>
+      <span class="date">${escHtml(dateStr)}</span>
     </div>
     <div class="feed-body feed-open">
-      <img class="feed-thumb" src="${thumb}" alt="" loading="lazy">
+      <img class="feed-thumb" src="${escHtml(thumb)}" alt="" loading="lazy">
       <div class="feed-body-text">
         ${item.title ? `<h2 class="post-title">${stripHtml(item.title)}</h2>` : ''}
         ${text ? `<p class="feed-blurb">${text}</p>` : ''}

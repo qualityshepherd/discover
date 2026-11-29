@@ -31,3 +31,9 @@ export const sameBlog = (url, existingUrls) => {
   if (!target) return null
   return (existingUrls || []).find(u => bareHost(u) === target) || null
 }
+
+// any parseable date as ISO, so dates sort and compare as text
+export const isoDate = (d) => {
+  const t = Date.parse(d || '')
+  return Number.isNaN(t) ? null : new Date(t).toISOString()
+}

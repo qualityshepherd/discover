@@ -19,11 +19,15 @@ const decodeEntities = (str) => {
   return s
 }
 
+// quoted attribute values are skipped whole: wordpress puts escaped html in
+// data-image-description, and decoding it puts a > inside the quotes
+export const ANY_TAG_RE = /<(?:[^>"']|"[^"]*"|'[^']*')*>/g
+
 export const stripHtml = (str) => {
   if (!str) return ''
   return decodeEntities(str)
     .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<[^>]*>/g, '')
+    .replace(ANY_TAG_RE, '')
     .replace(/<[^>]*$/, '')
     .replace(/\s+/g, ' ')
     .trim()
@@ -99,49 +103,91 @@ export const embedToLazy = (html) => {
   })
 }
 
+export const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+
+// tags we rebuild, and the only attributes each keeps. anything else is
+// dropped and its text kept. rebuilt, not filtered: a blocklist missed
+// <svg onload=x> and every other unquoted handler
+const KEEP = Object.fromEntries(
+  ('p br hr div span wbr strong b em i s del sup sub small mark code pre kbd samp var ' +
+  'blockquote q cite ul dl dt dd table thead tbody tfoot tr caption colgroup figure figcaption summary a')
+    .split(' ').map(t => [t, []]))
+Object.assign(KEEP, {
+  ol: ['start', 'reversed'],
+  li: ['value'],
+  col: ['span'],
+  th: ['colspan', 'rowspan'],
+  td: ['colspan', 'rowspan'],
+  details: ['open'],
+  abbr: ['title'],
+  time: ['datetime'],
+  img: ['alt', 'title', 'width', 'height'],
+  audio: ['controls', 'preload'],
+  video: ['controls', 'preload', 'width', 'height'],
+  source: ['type'],
+  iframe: ['width', 'height', 'title', 'allowfullscreen', 'frameborder']
+})
+const VOID = new Set(['br', 'hr', 'wbr', 'img', 'col', 'source'])
+const URL_ATTRS = { a: 'href', img: 'src', audio: 'src', video: 'src', source: 'src', iframe: 'src' }
+
+const ATTR_RE = /([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g
+const TAG_RE = /<(\/?)([a-zA-Z][\w-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/g
+
+const rebuildTag = (close, rawName, attrStr, base) => {
+  let name = rawName.toLowerCase()
+  if (/^h[1-6]$/.test(name)) name = 'strong'
+  const allowed = KEEP[name]
+  if (!allowed) return ''
+  if (close) return VOID.has(name) ? '' : `</${name}>`
+  const attrs = {}
+  for (const [, k, v1, v2, v3] of attrStr.matchAll(ATTR_RE)) {
+    const key = k.toLowerCase()
+    if (!(key in attrs)) attrs[key] = v1 ?? v2 ?? v3 ?? ''
+  }
+  const out = []
+  const urlAttr = URL_ATTRS[name]
+  if (urlAttr) {
+    const url = attrs[urlAttr] && safeHref(attrs[urlAttr], base)
+    if (name === 'iframe' && !(url && isWhitelistedEmbed(url))) return ''
+    // a link with nowhere safe to go is just its text; an image with no src is nothing
+    if (!url) return name === 'img' ? '' : name === 'a' ? '' : `<${name}>`
+    out.push(`${urlAttr}="${escHtml(url)}"`)
+  }
+  for (const key of allowed) if (key in attrs) out.push(attrs[key] === '' ? key : `${key}="${escHtml(attrs[key])}"`)
+  if (name === 'a') out.push('target="_blank"', 'rel="noopener"')
+  return `<${name}${out.length ? ' ' + out.join(' ') : ''}>`
+}
+
+// escaped feeds (&lt;p&gt;...) arrive with their markup as entities - that
+// gets decoded once, twice for the double-escapers. a post whose markup is
+// real keeps its entities as written: its &lt;svg&gt; code sample is text
+const OURS_TAIL = /<(img|audio) [^>]*style="[^"]*margin-top:[^"]*"[^>]*>(<\/audio>)?$/
+const unescapeMarkup = (str) => {
+  let s = str
+  for (let i = 0; i < 2; i++) {
+    const body = s.replace(OURS_TAIL, '')
+    if (/<[a-z/!]/i.test(body) || !/&(amp;)?lt;[a-z/!]/i.test(body)) break
+    s = s.replace(/&([a-z#0-9]+);/gi, decodeEntity)
+  }
+  // the rest (&#39;, &#32;, &amp;) is safe to decode, just never into < or >
+  return s.replace(/&([a-z#0-9]+);/gi, (m, e) => { const c = decodeEntity(m, e); return c === '<' || c === '>' ? m : c })
+}
+
 export const sanitizeContent = (str, base = null) => {
   if (!str) return ''
-  return stripSubstackFooter(linkifyImages(
-    stripRedditFooter(
-      decodeEntities(str)
-        .replace(/<!--[\s\S]*?-->/g, '')
-        .replace(/<script[\s\S]*?<\/script>/gi, '')
-        .replace(/<style[\s\S]*?<\/style>/gi, '')
-        .replace(/<iframe([^>]*)>[\s\S]*?<\/iframe>/gi, (match, attrs) => {
-          const m = attrs.match(/src=["']([^"']+)["']/i)
-          return m && isWhitelistedEmbed(m[1]) ? match : ''
-        })
-        .replace(/<(\/?)[h][1-6][^>]*>/gi, '<$1strong>')
-        .replace(/<\/?u>/gi, '')
-        .replace(/<\/?ins>/gi, '')
-        .replace(/\s+style=(["'])[^"']*\1/gi, '')
-        .replace(/<base[^>]*\/?>/gi, '')
-        // a meta refresh inserted into the page still redirects it
-        .replace(/<(meta|link)\b[^>]*\/?>/gi, '')
-        .replace(/<input[^>]*\/?>/gi, '')
-        .replace(/<object[\s\S]*?<\/object>/gi, '')
-        .replace(/<embed[^>]*\/?>/gi, '')
-        .replace(/<\/?(form|button|select|option|textarea|marquee|blink)[^>]*>/gi, '')
-        .replace(/\s+on\w+="[^"]*"/gi, '')
-        .replace(/\s+on\w+='[^']*'/gi, '')
-        .replace(/\s+srcset=(["'])[\s\S]*?\1/gi, '')
-        .replace(/\s+sizes=(["'])[\s\S]*?\1/gi, '')
-        // relative src resolves like links; data:, javascript: and no src are dropped
-        .replace(/<img\b([^>]*)>/gi, (match, attrs) => {
-          const m = attrs.match(/(?:^|\s)src=(["'])([^"']*)\1/i)
-          const src = m && safeHref(m[2], base)
-          return src ? match.replace(m[0], ` src="${src}"`) : ''
-        })
-        .replace(/<a([^>]*)>([\s\S]*?)<\/a>/gi, (_, attrs, inner) => {
-          const hrefMatch = attrs.match(/href=["']([^"']*)["']/i)
-          if (!hrefMatch) return inner
-          const href = safeHref(hrefMatch[1], base)
-          return href
-            ? `<a href="${href}" target="_blank" rel="noopener">${inner}</a>`
-            : inner
-        })
-    )
-  ))
+  const html = unescapeMarkup(str)
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<(script|style|noscript|template|textarea|title|xmp|object|iframe)\b[^>]*>[\s\S]*?<\/\1>/gi, m =>
+      /^<iframe/i.test(m) ? m.replace(/>[\s\S]*<\/iframe>$/i, '></iframe>') : '')
+  let out = ''
+  let last = 0
+  for (const m of html.matchAll(TAG_RE)) {
+    out += html.slice(last, m.index).replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    out += rebuildTag(m[1], m[2], m[3], base)
+    last = m.index + m[0].length
+  }
+  out += html.slice(last).replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  return stripSubstackFooter(linkifyImages(stripRedditFooter(out)))
 }
 
 // only bare text: tags, existing links and code pass through untouched
@@ -211,7 +257,7 @@ export const extractFirstImage = (html, base = null) => {
   if (!html) return ''
   const decoded = decodeEntities(html)
   // first image that resolves; relative ones are skipped when there's no base
-  for (const m of decoded.matchAll(/<img\b[^>]*?\ssrc=["']([^"']+)["']/gi)) {
+  for (const m of decoded.matchAll(/<img\b(?:[^>"']|"[^"]*"|'[^']*')*?\ssrc=["']([^"']+)["']/gi)) {
     const src = safeHref(m[1], base)
     if (src) return src
   }

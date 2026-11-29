@@ -1,5 +1,6 @@
 // RSS abuse is real! This is about that...
-import { authorName } from '../assets/src/feedRules.js'
+import { authorName, ANY_TAG_RE } from '../assets/src/feedRules.js'
+import { isoDate } from './utils.js'
 
 export const safeUrl = (url) => {
   if (!url) return ''
@@ -64,7 +65,7 @@ export const extractPostTags = (categoryXml, content) => {
   if (content) {
     // escaped feeds (&lt;a href=&quot;#conclusion&quot;&gt;) keep their markup
     // past the tag strip, and every heading anchor became a hashtag
-    const text = decodeEntities(content).replace(/<[^>]*>/g, ' ')
+    const text = decodeEntities(content).replace(ANY_TAG_RE, ' ')
     for (const [, t] of text.matchAll(CONTENT_TAG_RE)) {
       const n = normalizeTag(t)
       if (n.length >= 2 && !HEX_COLOR.test(n) && !HEX_ENTITY.test(n) && !FOOTNOTE.test(n)) tags.add(n)
@@ -119,7 +120,7 @@ const parseRssItem = (itemXml, feedMeta, isPodcast = false) => {
   return {
     title,
     url: extractCdata(extractTag(itemXml, 'link')).replace(/<[^>]+>/g, '').trim(),
-    date: extractTag(itemXml, 'pubDate') || extractTag(itemXml, 'dc:date') || '',
+    date: isoDate(extractTag(itemXml, 'pubDate') || extractTag(itemXml, 'dc:date')) || '',
     content: content + imgTag + audioTag,
     author: authorName(extractCdata(extractTag(itemXml, 'dc:creator') || extractTag(itemXml, 'author'))),
     tags: extractPostTags(itemXml, content),
@@ -146,7 +147,7 @@ const parseAtomEntry = (entryXml, feedMeta) => {
   return {
     title: decodeEntities(extractCdata(extractTag(entryXml, 'title'))),
     url: extractAttr(entryXml, 'link', 'href') || extractCdata(extractTag(entryXml, 'link')),
-    date: extractTag(entryXml, 'published') || extractTag(entryXml, 'updated') || '',
+    date: isoDate(extractTag(entryXml, 'published') || extractTag(entryXml, 'updated')) || '',
     content: thumbnail + content,
     author: authorName(extractCdata(extractTag(extractTag(entryXml, 'author'), 'name'))),
     tags: extractPostTags(entryXml, content),

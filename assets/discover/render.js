@@ -1,7 +1,8 @@
 import { rssCopyBtnHtml, opmlLinkHtml, linkCopyBtnHtml } from './playlist-actions.js'
+import { escHtml } from '../src/feedRules.js'
 
 export const renderTag = (tag, active = false) =>
-  `<button class="discover-tag${active ? ' active' : ''}" data-tag="${tag}">#${tag}</button>`
+  `<button class="discover-tag${active ? ' active' : ''}" data-tag="${escHtml(tag)}">#${escHtml(tag)}</button>`
 
 const AVATAR_COLORS = ['#5878a8', '#5a8f6a', '#9e6848', '#7050a0', '#987c30', '#3a8888', '#9a4858', '#607838']
 

@@ -1,4 +1,5 @@
 import { feedsItemTemplate } from '../src/templates.js'
+import { escHtml } from '../src/feedRules.js'
 import { openModal, initModal, resetModal, setFeedContext, getFeedItem } from './modal.js'
 import { renderTag, renderCard } from './render.js'
 import { handleRssCopy, injectSourceRssButtons } from './playlist-actions.js'
@@ -372,7 +373,7 @@ const loadTag = async (tag) => {
   activeTags = new Set([tag])
   renderTagCloud(postTags.length ? postTags : allTags)
   const posts = await fetch(`/api/discover/tag/${encodeURIComponent(tag)}`).then(r => r.json()).catch(() => [])
-  if (!posts.length) { cards.innerHTML = `<p class="muted">no posts tagged #${tag} yet.</p>`; setFilteredItems([]); return }
+  if (!posts.length) { cards.innerHTML = `<p class="muted">no posts tagged #${escHtml(tag)} yet.</p>`; setFilteredItems([]); return }
   setFeedContext(posts)
   initModal()
   cards.innerHTML = posts.map(feedsItemTemplate).join('')

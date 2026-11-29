@@ -7,6 +7,17 @@ test('stripHtml: strips all tags', t => {
   t.is(stripHtml('<a href="https://example.com"><strong>link</strong></a>'), 'link')
 })
 
+// wordpress/jetpack: escaped html inside an attribute decodes to a > in the quotes
+const WP_IMG = '<p><img data-image-description="&lt;p&gt;Artwork by Omer Mosseri&lt;/p&gt;" class="size-medium" src="https://i0.wp.com/a.png?ssl=1" /></p><p>Heith returns.</p>'
+
+test('stripHtml: > inside a quoted attribute does not end the tag', t => {
+  t.is(stripHtml(WP_IMG), 'Heith returns.')
+})
+
+test('extractFirstImage: finds src past a quoted attribute holding html', t => {
+  t.is(extractFirstImage(WP_IMG), 'https://i0.wp.com/a.png?ssl=1')
+})
+
 test('stripHtml: strips HTML comments', t => {
   t.is(stripHtml('<!-- comment -->text'), 'text')
 })
@@ -398,4 +409,47 @@ test('sourceLabel: email author never reaches the page', t => {
   const label = sourceLabel('hello@manuelmoreale.com (Manuel Moreale)', 'Manuel Moreale — Everything Feed')
   t.is(label, 'Manuel Moreale · Manuel Moreale — Everything Feed')
   t.falsy(sourceLabel('x@y.com', 'Feed').includes('@'))
+})
+
+// hostile input - the regex blocklist this replaced let every one of these through
+
+test('sanitizeContent: unquoted and slash-separated handlers never survive', t => {
+  for (const html of ['<svg onload=alert(1)>', '<svg/onload=alert(1)>', '<details open ontoggle=alert(1)>x</details>', '<p onclick=alert(1)>hi</p>', '<img src="https://a.com/x.png" onerror=alert(1)>']) {
+    const out = sanitizeContent(html, 'https://a.com/')
+    t.falsy(/\son\w+=/i.test(out), `${html} -> ${out}`)
+    t.falsy(/<svg/i.test(out), `${html} -> ${out}`)
+  }
+})
+
+test('sanitizeContent: an escaped code sample in a real-markup post stays text', t => {
+  const out = sanitizeContent('<p>try <code>&lt;svg onload=alert(1)&gt;</code></p>')
+  t.ok(out.includes('<code>&lt;svg onload=alert(1)&gt;</code>'), out)
+})
+
+test('sanitizeContent: an entity-escaped feed is decoded once, its code samples stay text', t => {
+  const out = sanitizeContent('&lt;p&gt;try &lt;code&gt;&amp;lt;b&amp;gt;&lt;/code&gt;&lt;/p&gt;')
+  t.is(out, '<p>try <code>&lt;b&gt;</code></p>')
+})
+
+test('sanitizeContent: a double-escaped feed still gets its markup back', t => {
+  t.is(sanitizeContent('&amp;lt;p&amp;gt;hi&amp;lt;/p&amp;gt;'), '<p>hi</p>')
+})
+
+test('sanitizeContent: a quote in an attribute cannot break out', t => {
+  const out = sanitizeContent('<a href="https://a.com/x&quot; onclick=&quot;alert(1)">x</a><img alt=\'a"b onerror=x\' src="https://a.com/i.png">')
+  t.falsy(/"\s*on\w+=/i.test(out), out)
+})
+
+test('sanitizeContent: stray angle brackets in text are escaped', t => {
+  t.is(sanitizeContent('a < b and <img src=x onerror=alert(1)'), 'a &lt; b and &lt;img src=x onerror=alert(1)')
+})
+
+test('sanitizeContent: non-whitelisted iframes go, whitelisted ones stay', t => {
+  t.falsy(sanitizeContent('<iframe src="https://evil.com/x"></iframe>').includes('iframe src'))
+  t.ok(sanitizeContent('<iframe src="https://www.youtube.com/embed/abc" allowfullscreen></iframe>').includes('src="https://www.youtube.com/embed/abc"'))
+})
+
+test('sanitizeContent: headings become strong, styles and srcset are gone', t => {
+  t.is(sanitizeContent('<h2 id="x" style="color:red">hi</h2>'), '<strong>hi</strong>')
+  t.is(sanitizeContent('<img src="https://a.com/i.png" srcset="https://a.com/2x.png 2x" sizes="1px">'), '<img src="https://a.com/i.png">')
 })

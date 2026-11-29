@@ -1,4 +1,4 @@
-import { processContent, embedToLazy } from '../src/feedRules.js'
+import { processContent, embedToLazy, escHtml } from '../src/feedRules.js'
 
 let feedItems = new Map()
 let feedList = []
@@ -39,18 +39,20 @@ export const closeModal = () => {
 }
 
 const feedDomain = (url) => { try { return new URL(url).hostname } catch { return '' } }
+// a feed's <link> can say javascript: too
+const httpUrl = (url) => { try { return /^https?:$/.test(new URL(url).protocol) ? url : '#' } catch { return '#' } }
 
 const renderModalItem = (modal, item) => {
   modal.querySelector('.feed-modal-title').textContent = item.title || ''
   const body = modal.querySelector('.feed-modal-body')
   const processed = item.content ? embedToLazy(processContent(item.content, item.feed?.url, item.url)) : ''
   body.innerHTML = processed ||
-    `<p class="feed-modal-no-content">no preview available — <a href="${item.url || '#'}" target="_blank" rel="noopener">read original →</a></p>`
+    `<p class="feed-modal-no-content">no preview available — <a href="${escHtml(httpUrl(item.url))}" target="_blank" rel="noopener">read original →</a></p>`
   body.scrollTop = 0
-  modal.querySelector('.feed-modal-original').href = item.url || '#'
+  modal.querySelector('.feed-modal-original').href = httpUrl(item.url)
   const subscribeEl = modal.querySelector('.feed-modal-subscribe')
   if (item.feed?.url) {
-    subscribeEl.href = item.feed.url
+    subscribeEl.href = httpUrl(item.feed.url)
     subscribeEl.classList.remove('hidden')
   } else {
     subscribeEl.classList.add('hidden')
@@ -63,9 +65,9 @@ const renderModalItem = (modal, item) => {
   const favicon = domain ? `<img src="https://www.google.com/s2/favicons?domain=${domain}&sz=16" class="feed-avatar" alt="">` : ''
   const feedName = item.feed?.title || domain || ''
   const playlist = item.fromPlaylist && item.fromPlaylistId
-    ? ` · <a class="feed-modal-playlist" href="/discover/${item.fromPlaylistId}">${item.fromPlaylist}</a>`
+    ? ` · <a class="feed-modal-playlist" href="/discover/${escHtml(item.fromPlaylistSlug || item.fromPlaylistId)}">${escHtml(item.fromPlaylist)}</a>`
     : ''
-  sourceEl.innerHTML = feedName ? `${favicon}<span>${feedName}</span>${playlist}` : ''
+  sourceEl.innerHTML = feedName ? `${favicon}<span>${escHtml(feedName)}</span>${playlist}` : ''
 }
 
 let loadingMore = false
@@ -146,6 +148,13 @@ export const initModal = () => {
     const btn = e.target.closest('.video-play-btn')
     if (!btn) return
     const embed = btn.closest('.video-embed')
-    embed.innerHTML = `<iframe src="${embed.dataset.src}" frameborder="0" allowfullscreen loading="lazy"></iframe>`
+    // built as a node: dataset hands back the url unescaped, so a quote in
+    // it would break out of an attribute in a template string
+    const frame = document.createElement('iframe')
+    frame.src = embed.dataset.src
+    frame.allowFullscreen = true
+    frame.loading = 'lazy'
+    frame.setAttribute('frameborder', '0')
+    embed.replaceChildren(frame)
   })
 }

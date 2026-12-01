@@ -92,7 +92,7 @@ export const probeCandidate = async (domain, myDomain) => {
   const seen = {}
   const feedUrl = await probeFeedUrl(domain, myDomain, fetch, seen)
   if (!feedUrl) return null
-  const r = await fetchSource(feedUrl, 20, myDomain)
+  const r = await fetchSource(feedUrl, myDomain)
   return { feedUrl, posts: r.posts || [], siteUrl: r.siteUrl || null, language: r.language || null, generator: r.generator || null, consent: consentSignals(seen.html) }
 }
 

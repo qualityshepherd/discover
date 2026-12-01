@@ -7,6 +7,28 @@ test('stripHtml: strips all tags', t => {
   t.is(stripHtml('<a href="https://example.com"><strong>link</strong></a>'), 'link')
 })
 
+// block tags end words, inline tags don't (Daily Medieval, FossilHuntress)
+test('stripHtml: paragraphs and headings keep a space between them', t => {
+  t.is(stripHtml('<p>Lombard soldiers.</p><p>Estimates vary</p>'), 'Lombard soldiers. Estimates vary')
+  t.is(stripHtml('<h2>Ancient Hot Springs</h2><p>The early history</p>'), 'Ancient Hot Springs The early history')
+  t.is(stripHtml('one<br>two<br/>three'), 'one two three')
+  t.is(stripHtml('<ul><li>a</li><li>b</li></ul>'), 'a b')
+})
+
+test('stripHtml: inline tags do not split a word', t => {
+  t.is(stripHtml('<b>un</b>believable <em>so</em><a href="https://x.test">on</a>'), 'unbelievable soon')
+})
+
+// seangoedecke: "existing models1 are"
+test('stripHtml: footnote refs are dropped', t => {
+  t.is(stripHtml('existing models<sup id="fnref:1" role="doc-noteref"><a href="#fn:1" class="footnote">1</a></sup> are'), 'existing models are')
+  t.is(stripHtml('almost<sup class="footnote-ref"><a href="#fn2" id="fnref2">[2]</a></sup> all'), 'almost all')
+})
+
+test('stripHtml: a real superscript stays', t => {
+  t.is(stripHtml('E = mc<sup>2</sup>'), 'E = mc2')
+})
+
 // wordpress/jetpack: escaped html inside an attribute decodes to a > in the quotes
 const WP_IMG = '<p><img data-image-description="&lt;p&gt;Artwork by Omer Mosseri&lt;/p&gt;" class="size-medium" src="https://i0.wp.com/a.png?ssl=1" /></p><p>Heith returns.</p>'
 

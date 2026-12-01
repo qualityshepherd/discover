@@ -1,5 +1,7 @@
 import { unit as test } from '../testpup.js'
-import { computeFrequency, readLimitedText, feedInfo } from '../../worker/fetch-source.js'
+import { createServer } from 'node:http'
+import { makeDb, rows } from '../helpers/db.js'
+import { computeFrequency, readLimitedText, feedInfo, trimPosts, fetchSource, fetchAndSaveSource } from '../../worker/fetch-source.js'
 
 // computeFrequency
 
@@ -67,4 +69,65 @@ test('feedInfo: language and generator from the channel, not the items', t => {
   t.deepEqual(feedInfo('<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="fr"><generator uri="https://gohugo.io/">Hugo</generator><entry>'),
     { language: 'fr', generator: 'Hugo' })
   t.deepEqual(feedInfo('<rss><channel><title>x</title>'), { language: null, generator: null })
+})
+
+// trimPosts: keep the newest 20 by date, not the first 20 in feed order
+
+const DAY_MS = 86400000
+const dated = (n, i) => ({ url: `https://x.test/${i}`, date: new Date(Date.now() - (n - i) * DAY_MS).toISOString() })
+
+test('trimPosts: keeps the newest 20 when the feed lists oldest first', t => {
+  const oldestFirst = Array.from({ length: 25 }, (_, i) => dated(25, i))
+  const kept = trimPosts(oldestFirst)
+  t.is(kept.length, 20)
+  t.is(kept[0].url, 'https://x.test/24')
+  t.is(kept.at(-1).url, 'https://x.test/5')
+})
+
+test('trimPosts: undated posts go after dated ones, in feed order', t => {
+  const kept = trimPosts([{ url: 'a', date: '' }, dated(2, 0), { url: 'b', date: '' }, dated(2, 1)])
+  t.deepEqual(kept.map(p => p.url), ['https://x.test/1', 'https://x.test/0', 'a', 'b'])
+})
+
+// a real feed over real http on localhost
+
+const DAY_AGO = (d) => new Date(Date.now() - d * DAY_MS).toUTCString()
+const FEED = (n) => `<?xml version="1.0"?><rss version="2.0"><channel><title>Local</title>
+${Array.from({ length: n }, (_, i) => `<item><title>p${i}</title><link>https://local.test/p${i}</link>
+<pubDate>${DAY_AGO(n - i)}</pubDate><category>music</category><description>hi</description></item>`).join('')}
+</channel></rss>`
+
+const serve = async (body) => {
+  const server = createServer((req, res) => { res.writeHead(200, { 'content-type': 'application/rss+xml' }); res.end(body) })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  return { url: `http://127.0.0.1:${server.address().port}/feed`, close: () => server.close() }
+}
+
+test('fetchSource: returns every post in the feed', async t => {
+  const feed = await serve(FEED(30))
+  try {
+    const result = await fetchSource(feed.url)
+    t.is(result.posts.length, 30)
+  } finally { feed.close() }
+})
+
+test('fetchAndSaveSource: stores the newest posts first from an oldest-first feed', async t => {
+  const db = makeDb()
+  const feed = await serve(FEED(25))
+  try {
+    const { sourceData } = await fetchAndSaveSource(db, feed.url)
+    t.is(sourceData.posts[0].url, 'https://local.test/p24')
+    const [row] = rows(db, 'SELECT latest_post_url FROM sources WHERE url = ?', feed.url)
+    t.is(row.latest_post_url, 'https://local.test/p24')
+  } finally { feed.close() }
+})
+
+test('fetchAndSaveSource: saves post tags so tag pages see it right away', async t => {
+  const db = makeDb()
+  const feed = await serve(FEED(3))
+  try {
+    await fetchAndSaveSource(db, feed.url)
+    const tagged = rows(db, 'SELECT post_url FROM post_tags WHERE tag = ? ORDER BY post_url', 'music')
+    t.deepEqual(tagged.map(r => r.post_url), ['https://local.test/p0', 'https://local.test/p1', 'https://local.test/p2'])
+  } finally { feed.close() }
 })

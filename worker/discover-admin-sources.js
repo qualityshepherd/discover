@@ -26,7 +26,7 @@ export const handleValidate = async (req, db, domain) => {
     if (isUrlBlocked(url, blockedList)) return { url, status: 'blocked' }
     if (allSourceUrls.has(url)) return { url, status: 'duplicate' }
     if (pendingUrls.has(url)) return { url, status: 'pending' }
-    const result = await fetchSource(url, 5, domain)
+    const result = await fetchSource(url, domain)
     if (!result.posts) return { url, status: 'fetch-error', statusCode: result.statusCode, error: result.error }
     if (!result.posts.length) return { url, status: 'no-content' }
     if (!isFullText(result.posts)) return { url, status: 'truncated' }

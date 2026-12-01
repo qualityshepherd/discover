@@ -23,11 +23,17 @@ const decodeEntities = (str) => {
 // data-image-description, and decoding it puts a > inside the quotes
 export const ANY_TAG_RE = /<(?:[^>"']|"[^"]*"|'[^']*')*>/g
 
+// block tags end a word, inline ones don't: </p><p> is a space, <b>un</b>x isn't
+const BLOCK_TAG = /^<\/?(?:p|div|br|hr|li|ul|ol|dt|dd|h[1-6]|blockquote|pre|figure|figcaption|table|tr|td|th|section|article|header|footer)\b/i
+// <sup><a href="#fn1">1</a></sup> reads as "models1" once stripped
+const FOOTNOTE_REF = /<sup\b(?:[^>"']|"[^"]*"|'[^']*')*>\s*<a\b(?:[^>"']|"[^"]*"|'[^']*')*?\shref=["']#[^"']*["'](?:[^>"']|"[^"]*"|'[^']*')*>[^<]*<\/a>\s*<\/sup>/gi
+
 export const stripHtml = (str) => {
   if (!str) return ''
   return decodeEntities(str)
     .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(ANY_TAG_RE, '')
+    .replace(FOOTNOTE_REF, '')
+    .replace(ANY_TAG_RE, tag => BLOCK_TAG.test(tag) ? ' ' : '')
     .replace(/<[^>]*$/, '')
     .replace(/\s+/g, ' ')
     .trim()

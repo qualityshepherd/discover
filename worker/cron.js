@@ -23,7 +23,7 @@ export const checkDiscoverFeeds = async (env) => {
 
   for (const entry of due) {
     const { url } = entry
-    const result = await fetchSource(url, 20, env.DOMAIN_NAME)
+    const result = await fetchSource(url, env.DOMAIN_NAME)
 
     if (result.posts) {
       const frequency = computeFrequency(result.posts)

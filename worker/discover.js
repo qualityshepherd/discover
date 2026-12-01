@@ -135,7 +135,7 @@ const handleSubmit = async (req, db, domain) => {
   if (sameBlog(url, sourceUrls)) return ok
   if ((pending || []).some(f => f.url === url)) return ok
 
-  const result = await fetchSource(url, 20, domain)
+  const result = await fetchSource(url, domain)
   if (!result.posts?.length) return ok
   // full text is the rule, so it's checked here too. the judgment calls
   // (pace, authors, dead) aren't - a human typed this in, a human decides

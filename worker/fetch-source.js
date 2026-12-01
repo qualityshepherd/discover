@@ -1,5 +1,6 @@
 import { parseFeed } from './feedParser.js'
 import { saveSourceData } from './db-sources.js'
+import { savePostTags } from './db-search.js'
 
 // Extract the human site URL from RSS/Atom XML (not the feed URL itself)
 const parseSiteUrl = (xml) => {
@@ -57,7 +58,7 @@ export const readLimitedText = async (res, maxBytes) => {
 
 // Manual redirect following - each hop is a subrequest, and the free plan
 // allows 50 a run. 2 hops max, 3 fetches per feed worst case.
-export const fetchSource = async (url, limit = 3, domain) => {
+export const fetchSource = async (url, domain) => {
   try {
     let currentUrl = url
     const headers = fetchHeaders(domain)
@@ -65,19 +66,19 @@ export const fetchSource = async (url, limit = 3, domain) => {
       const res = await fetch(currentUrl, { redirect: 'manual', signal: AbortSignal.timeout(10000), headers })
       if (res.status >= 300 && res.status < 400) {
         const loc = res.headers.get('location')
-        if (!loc) return { posts: null, config: { url }, statusCode: res.status }
+        if (!loc) return { posts: null, statusCode: res.status }
         currentUrl = loc.startsWith('http') ? loc : new URL(loc, currentUrl).href
         continue
       }
-      if (!res.ok) return { posts: null, config: { url }, statusCode: res.status }
+      if (!res.ok) return { posts: null, statusCode: res.status }
       const text = await readLimitedText(res, MAX_RESPONSE_BYTES)
-      if (text === null) return { posts: null, config: { url }, statusCode: res.status, error: 'response too large' }
+      if (text === null) return { posts: null, statusCode: res.status, error: 'response too large' }
       const xml = stripProcessingInstructions(text)
-      return { posts: parseFeed(xml, { url, limit }), config: { url, limit }, siteUrl: parseSiteUrl(xml), ...feedInfo(xml), statusCode: res.status }
+      return { posts: parseFeed(xml, { url }), siteUrl: parseSiteUrl(xml), ...feedInfo(xml), statusCode: res.status }
     }
-    return { posts: null, config: { url }, statusCode: 0, error: 'too many redirects' }
+    return { posts: null, statusCode: 0, error: 'too many redirects' }
   } catch (err) {
-    return { posts: null, config: { url }, statusCode: 0, error: err?.message || String(err) }
+    return { posts: null, statusCode: 0, error: err?.message || String(err) }
   }
 }
 
@@ -102,12 +103,15 @@ export const findImage = (posts) => {
   return null
 }
 
-// what we keep of a post - the parser's extras (enclosures etc) stay behind
-export const trimPosts = posts => posts.slice(0, 20).map(p => ({ title: p.title, url: p.url, date: p.date, author: p.author, feed: p.feed, content: p.content, tags: p.tags }))
+// newest first by date, not feed order: some feeds list oldest first. undated go last
+const byNewest = (a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0)
+
+// what we keep of a post, newest 20 - the parser's extras (enclosures etc) stay behind
+export const trimPosts = posts => [...posts].sort(byNewest).slice(0, 20).map(p => ({ title: p.title, url: p.url, date: p.date, author: p.author, feed: p.feed, content: p.content, tags: p.tags }))
 
 export const fetchAndSaveSource = async (db, url, domain) => {
   const now = Date.now()
-  const result = await fetchSource(url, 20, domain)
+  const result = await fetchSource(url, domain)
   let posts = []; let siteUrl = null; let image = null; let frequency = null
   if (result.posts) {
     frequency = computeFrequency(result.posts)
@@ -118,6 +122,7 @@ export const fetchAndSaveSource = async (db, url, domain) => {
   const sourceData = { url, siteUrl, posts, image, frequency, title: posts[0]?.feed?.title || null, statusCode: result.statusCode ?? null, error: result.error || null, lastFetched: new Date(now).toISOString() }
   const indexEntry = { url, lastFetched: sourceData.lastFetched, statusCode: sourceData.statusCode, error: sourceData.error, hasPosts: posts.length > 0, latestPostUrl: posts[0]?.url || null, latestPostDate: posts[0]?.date || null, image: sourceData.image, frequency: frequency || null, addedAt: new Date(now).toISOString() }
   await saveSourceData(db, url, sourceData)
+  if (result.posts) await savePostTags(db, url, posts)
   return { sourceData, indexEntry }
 }
 

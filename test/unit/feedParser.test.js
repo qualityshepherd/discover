@@ -221,3 +221,23 @@ test('FeedParser: heading anchors in an entity-escaped feed are not hashtags', t
   const [post] = parseFeed(xml, { url: 'https://s.test/rss.xml' })
   t.deepEqual(post.tags, ['tag'])
 })
+
+// blogger lists replies, edit and self links before the post itself
+const bloggerEntry = `<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>Art and Architecture, mainly</title>
+<entry><title>Was Queen Mary a significant British royal?</title><published>2026-11-30T06:04:57Z</published><content>hi</content>
+<link rel='replies' type='application/atom+xml' href='https://melbourneblogger.blogspot.com/feeds/5790623607447768916/comments/default' title='Post Comments'/>
+<link rel='replies' type='text/html' href='https://www.blogger.com/comment/fullpage/post/3067098918914268503/5790623607447768916' title='19 Comments'/>
+<link rel='edit' type='application/atom+xml' href='https://www.blogger.com/feeds/3067098918914268503/posts/default/5790623607447768916'/>
+<link rel='self' type='application/atom+xml' href='https://www.blogger.com/feeds/3067098918914268503/posts/default/5790623607447768916'/>
+<link rel='alternate' type='text/html' href='https://melbourneblogger.blogspot.com/2026/11/mary-of-teck-1867-1953-was-born.html' title='Was Queen Mary a significant British royal? '/>
+</entry></feed>`
+
+test('parseFeed: atom post url is the alternate link, not replies or self', t => {
+  t.is(parseFeed(bloggerEntry, { url: 'x' })[0].url, 'https://melbourneblogger.blogspot.com/2026/11/mary-of-teck-1867-1953-was-born.html')
+})
+
+test('parseFeed: atom link with no rel counts as alternate', t => {
+  const xml = `<feed xmlns="http://www.w3.org/2005/Atom"><title>t</title><entry><title>a</title>
+<link rel="self" href="https://x.test/self"/><link href="https://x.test/post"/></entry></feed>`
+  t.is(parseFeed(xml, { url: 'x' })[0].url, 'https://x.test/post')
+})

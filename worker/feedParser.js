@@ -130,6 +130,14 @@ const parseRssItem = (itemXml, feedMeta, isPodcast = false) => {
 
 // Atom
 
+// the post is rel="alternate" (or no rel); blogger lists replies, edit, self first
+const linkAttr = (tag, name) => tag.match(new RegExp(`\\s${name}=["']([^"']*)["']`, 'i'))?.[1]
+const atomPostUrl = (entryXml) => {
+  const links = entryXml.match(/<link\b[^>]*>/gi) || []
+  const post = links.find(l => (linkAttr(l, 'rel') || 'alternate') === 'alternate')
+  return linkAttr(post || links[0] || '', 'href') || ''
+}
+
 const splitEntries = (xml) => {
   const entries = []
   const re = /<entry\b[^>]*>([\s\S]*?)<\/entry>/gi
@@ -146,7 +154,7 @@ const parseAtomEntry = (entryXml, feedMeta) => {
   const content = extractCdata(extractTag(entryXml, 'content') || extractTag(entryXml, 'summary'))
   return {
     title: decodeEntities(extractCdata(extractTag(entryXml, 'title'))),
-    url: extractAttr(entryXml, 'link', 'href') || extractCdata(extractTag(entryXml, 'link')),
+    url: atomPostUrl(entryXml) || extractCdata(extractTag(entryXml, 'link')),
     date: isoDate(extractTag(entryXml, 'published') || extractTag(entryXml, 'updated')) || '',
     content: thumbnail + content,
     author: authorName(extractCdata(extractTag(extractTag(entryXml, 'author'), 'name'))),

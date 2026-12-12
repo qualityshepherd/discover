@@ -119,7 +119,7 @@ const parseRssItem = (itemXml, feedMeta, isPodcast = false) => {
   const title = rawTitle || feedMeta.title || ''
   return {
     title,
-    url: extractCdata(extractTag(itemXml, 'link')).replace(/<[^>]+>/g, '').trim(),
+    url: decodeEntities(extractCdata(extractTag(itemXml, 'link')).replace(/<[^>]+>/g, '').trim()),
     date: isoDate(extractTag(itemXml, 'pubDate') || extractTag(itemXml, 'dc:date')) || '',
     content: content + imgTag + audioTag,
     author: authorName(extractCdata(extractTag(itemXml, 'dc:creator') || extractTag(itemXml, 'author'))),
@@ -135,7 +135,7 @@ const linkAttr = (tag, name) => tag.match(new RegExp(`\\s${name}=["']([^"']*)["'
 const atomPostUrl = (entryXml) => {
   const links = entryXml.match(/<link\b[^>]*>/gi) || []
   const post = links.find(l => (linkAttr(l, 'rel') || 'alternate') === 'alternate')
-  return linkAttr(post || links[0] || '', 'href') || ''
+  return decodeEntities(linkAttr(post || links[0] || '', 'href') || '')
 }
 
 const splitEntries = (xml) => {

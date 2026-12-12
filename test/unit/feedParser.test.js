@@ -241,3 +241,11 @@ test('parseFeed: atom link with no rel counts as alternate', t => {
 <link rel="self" href="https://x.test/self"/><link href="https://x.test/post"/></entry></feed>`
   t.is(parseFeed(xml, { url: 'x' })[0].url, 'https://x.test/post')
 })
+
+// in xml an & is written &amp;: a post link has to come out as the real address
+test('parseFeed: escaped ampersands in post links are decoded', t => {
+  const rss = '<rss version="2.0"><channel><title>B</title><item><title>P</title><link>https://b.test/post.php?type=post&amp;id=553</link></item></channel></rss>'
+  const atom = '<feed xmlns="http://www.w3.org/2005/Atom"><title>A</title><entry><title>P</title><link rel="alternate" href="https://a.test/p?x=1&amp;y=2"/></entry></feed>'
+  t.is(parseFeed(rss, { url: 'https://b.test/rss' })[0].url, 'https://b.test/post.php?type=post&id=553')
+  t.is(parseFeed(atom, { url: 'https://a.test/atom' })[0].url, 'https://a.test/p?x=1&y=2')
+})

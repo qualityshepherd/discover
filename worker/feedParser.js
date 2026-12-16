@@ -21,14 +21,18 @@ export const extractCdata = (str) => {
   return match ? match[1].trim() : str.trim()
 }
 
-const decodeEntities = (str) => str
-  .replace(/&amp;/g, '&')
-  .replace(/&lt;/g, '<')
-  .replace(/&gt;/g, '>')
-  .replace(/&quot;/g, '"')
-  .replace(/&apos;/g, "'")
-  .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCharCode(parseInt(h, 16)))
-  .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(parseInt(n, 10)))
+// one pass, so an escaped &amp;lt; stays &lt;
+const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
+const decodeEntities = (str) => str.replace(/&(amp|lt|gt|quot|apos|#x[0-9a-f]+|#\d+);/gi, (all, e) => {
+  if (e[0] !== '#') return NAMED[e.toLowerCase()]
+  return String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10))
+})
+
+// a post's html: cdata as is, else xml text, escaped
+const postHtml = (str) => {
+  const match = str.match(/<!\[CDATA\[([\s\S]*?)\]\]>/)
+  return match ? match[1].trim() : decodeEntities(str.trim())
+}
 
 export const extractAttr = (xml, tag, attr) => {
   const match = xml.match(new RegExp(`<${tag}[^>]*${attr}=["']([^"']*)["'][^>]*>`, 'i'))
@@ -102,7 +106,7 @@ const parseRssItem = (itemXml, feedMeta, isPodcast = false) => {
   const enclosureType = extractAttr(itemXml, 'enclosure', 'type') || ''
   const isAudioEnclosure = enclosureType.startsWith('audio/')
   const isImageEnclosure = enclosureType.startsWith('image/')
-  const content = extractCdata(
+  const content = postHtml(
     extractTag(itemXml, 'content:encoded') || extractTag(itemXml, 'description')
   )
   const mediaUrl = extractAttr(itemXml, 'media:content', 'url')
@@ -151,7 +155,7 @@ const parseAtomEntry = (entryXml, feedMeta) => {
   const thumbnail = videoId
     ? `<a href="${safeUrl(`https://www.youtube.com/watch?v=${videoId}`)}" target="_blank" rel="noopener"><img src="${safeUrl(`https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`)}" loading="lazy" style="max-width:100%;display:block;margin:0 auto;"></a>`
     : ''
-  const content = extractCdata(extractTag(entryXml, 'content') || extractTag(entryXml, 'summary'))
+  const content = postHtml(extractTag(entryXml, 'content') || extractTag(entryXml, 'summary'))
   return {
     title: decodeEntities(extractCdata(extractTag(entryXml, 'title'))),
     url: atomPostUrl(entryXml) || extractCdata(extractTag(entryXml, 'link')),

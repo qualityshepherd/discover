@@ -23,9 +23,10 @@ export const extractCdata = (str) => {
 
 // one pass, so an escaped &amp;lt; stays &lt;
 const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
-const decodeEntities = (str) => str.replace(/&(amp|lt|gt|quot|apos|#x[0-9a-f]+|#\d+);/gi, (all, e) => {
-  if (e[0] !== '#') return NAMED[e.toLowerCase()]
-  return String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10))
+const decodeEntities = (str) => str.replace(/&(amp|lt|gt|quot|apos|#x[0-9a-f]+|#\d+);/gi, (whole, entity) => {
+  if (entity[0] !== '#') return NAMED[entity.toLowerCase()]
+  const hex = entity[1].toLowerCase() === 'x'
+  return String.fromCodePoint(hex ? parseInt(entity.slice(2), 16) : parseInt(entity.slice(1), 10))
 })
 
 // a post's html: cdata as is, else xml text, escaped

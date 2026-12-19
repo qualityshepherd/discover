@@ -15,7 +15,7 @@ Anyone can fork this, stand up their own instance, and curate their own playlist
 - **Random** — shuffled posts, same idea as New but randomized
 - **Playlists** — each has its own RSS feed and OPML download, so you can subscribe with your own reader instead of using the site
 - **Suggest a feed** — public submission form on `/about`; server-side validation rejects click-through and invalid feeds before they hit the queue
-- **Webmentions via RSS** — when sources in the directory link to each other, the cited author gets a mention feed at `/api/mentions/{domain}.xml` (e.g. `/api/mentions/gordonmclean.co.uk.xml`). Delivered the same way authors read everything else: their RSS reader
+- **Mentions moved to [Blogroll](https://blogroll.brine.dev)**, where your own blogroll decides whose links count
 - **PWA** — installable, dark/light theme, works offline for cached views
 - **Analytics** — privacy-friendly, no third parties. Tracks hits, top paths, countries, and RSS feed subscribers. No cookies, no JS fingerprinting
 
@@ -54,8 +54,8 @@ Go to `/admin`, enter a passphrase, copy your pubkey, paste it into `wrangler.to
 `/admin` — manage playlists, sources, and content moderation.
 
 - **Playlists** — create and edit themed groups of RSS sources
-- **Sources** — add RSS/Atom feed URLs; the cron fetches all sources every run and builds the link graph for webmentions. Filter by status: ok, warning, error, stale, dead, never fetched
-- **Curate** — review suggested feed candidates mined from link content; approve, dismiss, or block. Use "rebuild mentions" to regenerate the webmentions graph on demand
+- **Sources** — add RSS/Atom feed URLs; the cron fetches all sources every run. Filter by status: ok, warning, error, stale, dead, never fetched
+- **Curate** — review suggested feed candidates mined from link content; approve, dismiss, or block. Use "rebuild candidates" to re-scan stored posts on demand
 - **Batch validate** — paste multiple URLs, validate in bulk, add directly or queue to pending
 - **Blocked domains** — hostname blocklist; exact match or subdomain (`example.com` blocks `sub.example.com` but not `notexample.com`)
 - **Analytics** — hit counts, top paths, countries

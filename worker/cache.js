@@ -12,10 +12,7 @@ const CACHEABLE = [
   /^\/api\/discover\/tag\/[^/]+$/,
   /^\/api\/discover\/search$/,
   /^\/api\/discover\/[^/]+\/rss$/,
-  /^\/api\/discover\/[^/]+\/opml$/,
-  /^\/api\/mentions\/[^/]+\.xml$/,
-  /^\/api\/mentions\/for$/,
-  /^\/api\/mentions\.json$/
+  /^\/api\/discover\/[^/]+\/opml$/
 ]
 
 export const isEdgeCacheable = (req) => {

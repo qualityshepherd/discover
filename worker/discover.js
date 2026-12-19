@@ -6,12 +6,10 @@ import {
   getNewestSourcePosts, getRandomSourcePosts
 } from './db-feeds.js'
 import { isBlocked, getPending, savePending, getBlocked } from './db-moderation.js'
-import { getSourceMentionCounts } from './db-mentions.js'
 import { getCronState, getRateLimit, setRateLimit } from './db-auth.js'
 import { searchSources, getTagCloud, getPostsByTag } from './db-search.js'
 import { checkDiscoverFeeds } from './cron.js'
 import { fetchSource } from './fetch-source.js'
-import { buildLinkGraph } from './link-graph.js'
 import { buildCurateCandidates, REBUILD_PROBES } from './curate.js'
 import { isFullText, feedStats } from './feed-stats.js'
 import {
@@ -39,15 +37,14 @@ const handleList = async (db, url) => {
   const cursor = url.searchParams.get('cursor') || undefined
   const limit = 50
 
-  const [{ feeds, cursor: nextCursor }, tags, hasNew, mentionCounts] = await Promise.all([
+  const [{ feeds, cursor: nextCursor }, tags, hasNew] = await Promise.all([
     getFilteredFeeds(db, { tag, q, limit, cursor }),
     getTagCounts(db),
-    hasNewSources(db, TWO_WEEKS_ISO),
-    getSourceMentionCounts(db)
+    hasNewSources(db, TWO_WEEKS_ISO)
   ])
 
   const stripped = feeds.map(({ previewPosts, ...f }) => f)
-  const body = JSON.stringify({ feeds: stripped, tags, hasNew, mentionCounts, cursor: nextCursor })
+  const body = JSON.stringify({ feeds: stripped, tags, hasNew, cursor: nextCursor })
   const headers = { 'Content-Type': 'application/json' }
   if (!tag && !q && !cursor) headers['Cache-Control'] = 'public, max-age=1800'
   return cors(new Response(body, { headers }))
@@ -259,11 +256,10 @@ export const handleDiscover = async (req, env, ctx) => {
   if (method === 'GET' && path === '/api/discover/admin/blocked') return handleBlockedList(db)
   if (method === 'PUT' && path === '/api/discover/admin/blocked') return handleBlockedSave(req, db)
 
-  if (method === 'POST' && path === '/api/discover/admin/build-link-graph') {
+  if (method === 'POST' && path === '/api/discover/admin/rebuild-candidates') {
     // stored posts only - a source the cron hasn't fetched yet waits for it
     const sourceUrls = await getAllSourceUrls(db)
     const freshData = await getSourceDataBulk(db, sourceUrls)
-    await buildLinkGraph(db, sourceUrls, freshData)
     const curate = await buildCurateCandidates(db, sourceUrls, freshData, undefined, env.DOMAIN_NAME, Math.random, { probes: REBUILD_PROBES })
     return json({ ok: true, sources: freshData.size, ...curate })
   }

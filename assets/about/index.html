@@ -4,11 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>about · discover rss feeds worth reading</title>
-  <meta name="description" content="My feed reader, made public: a live-action blogroll of independent blogs. Plus mentions: see which blogs linked to yours.">
+  <meta name="description" content="My feed reader, made public: a live-action blogroll of independent blogs.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="discover">
   <meta property="og:title" content="about · discover">
-  <meta property="og:description" content="My feed reader, made public: a live-action blogroll of independent blogs. Plus mentions: see which blogs linked to yours.">
+  <meta property="og:description" content="My feed reader, made public: a live-action blogroll of independent blogs.">
   <meta property="og:url" content="https://discover.brine.dev/about">
   <meta property="og:image" content="https://discover.brine.dev/images/og.png">
   <meta name="twitter:card" content="summary_large_image">
@@ -49,7 +49,7 @@
     <div class="feed-posts about">
       <p>Discover is my public feed reader. A live-action blogroll curated by a human. These are the blogs I'm reading, <em>currently</em>. They're apt to change or come and go, just like a private feed reader.</p>
       <p>Read here, or take a playlist or a single blog to your own reader. Playlist feeds are headlines that link to each post; subscribe to a blog for the full thing. Every post is credited and links back to its blog. The words belong to whoever wrote them. No platforms, no accounts, no ads, no money.</p>
-      <p>Why public? The small web has two problems: finding blogs, and bloggers knowing anyone's reading. Discover helps with the first; <a href="#mentions">Mentions</a> help with the second.</p>
+      <p>Why public? The small web has two problems: finding blogs, and bloggers knowing anyone's reading. Discover helps with the first; <a href="#mentions">Blogroll</a> helps with both.</p>
       <p>Want your blog included? Suggest it. Rather not be in here? <a href="mailto:ping@brine.dev">Email me</a> and you're out.</p>
 
       <div class="feed-add-wrap" id="suggest-wrap">
@@ -59,33 +59,9 @@
       </div>
       <div id="suggest-status" class="feed-add-status"></div>
 
-      <h2 id="mentions">Mentions</h2>
-      <p>RSS mention feeds are created when a blog in discover links to another blog in discover. Someone thought enough of your post to write about it on their own site, using their name.</p>
-      <p>Discover doesn't own the relationships between bloggers. It observes relationships that already exist through hyperlinks.</p>
-
-      <h3>Follow your mentions</h3>
-      <p>Every site in discover has a feed of posts that linked to it. Drop it in your reader:</p>
-      <p><code>https://discover.brine.dev/api/mentions/<b>yourdomain.com</b>.xml</code></p>
-
-      <h3>Show mentions with your posts</h3>
-      <p>Add this Javascript snippet at the end of your post template or wherever your posts end. Mentions will display as a list or not at all if there are none:</p>
-      <p><code>&lt;script src="https://discover.brine.dev/mentions-embed.js" defer&gt;&lt;/script&gt;</code></p>
-      <p>Works on any blog that lets you edit a template: static, Bear, hand-written, whatever. No account, no tracking, no stylesheet. Mention api calls are not logged. They render as plain HTML.</p>
-
-      <h3>Rather not run my script?</h3>
-      <p>Fair. It's one small file. <a href="/mentions-embed.js">Grab it</a>, read it, host it on your own site, and point it back here for the data. Then it can't change unless you change it:</p>
-      <p><code>&lt;script src="/mentions-embed.js" data-api="https://discover.brine.dev" defer&gt;&lt;/script&gt;</code></p>
-
-      <h3>But I have a SPA</h3>
-      <p>A <code>&lt;script&gt;</code> tag inserted via <code>innerHTML</code> never runs, so single-page sites call the embed themselves. Add <code>data-manual</code> to the tag, then pass it the post element:</p>
-      <pre><code>&lt;script src="https://discover.brine.dev/mentions-embed.js" data-manual defer&gt;&lt;/script&gt;</code></pre>
-      <pre><code>// after rendering a post
-const article = document.querySelector('article.post')
-window.discoverMentions?.(article)</code></pre>
-      <p>It reads the current URL by default. Pass the post's URL as a second argument if needed.</p>
-
-      <h3>Running your own index?</h3>
-      <p>Discover publishes every link its blogs made lately as one JSON file, and you can publish yours the same way. <a href="/mentions-spec">Read the spec</a>.</p>
+      <h2 id="mentions">Blogroll</h2>
+      <p>Discover is my reading, made public. <a href="https://blogroll.brine.dev">Blogroll</a> is everyone's: a web of blogrolls, each one pointing at blogs someone actually reads, and each of those pointing further. Follow it and you find blogs the way you used to, through people.</p>
+      <p>It's also where mentions live now. Your blogroll decides whose links count: when a blog you read links one of your posts, it shows up in your mentions feed, or right under the post. Add one tag to your homepage and your blogroll does the rest.</p>
 
       <p class="muted">by <a href="https://brine.dev" target="_blank" rel="noopener">brine</a> · <a href="mailto:ping@brine.dev">ping@brine.dev</a> · <a href="https://github.com/qualityshepherd/discover" target="_blank" rel="noopener">source code</a></p>
     </div>

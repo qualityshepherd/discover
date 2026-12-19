@@ -3,7 +3,6 @@ import { escHtml } from '../src/feedRules.js'
 import { openModal, initModal, resetModal, setFeedContext, getFeedItem } from './modal.js'
 import { renderTag, renderCard } from './render.js'
 import { handleRssCopy, injectSourceRssButtons } from './playlist-actions.js'
-import { injectMentionsLinks } from './mentions.js'
 
 // Avatar images (feed favicons) hide themselves on load failure instead of
 // showing a broken-image icon. error events don't bubble, so this has to be
@@ -20,7 +19,6 @@ let allEntries = []
 let allTags = []
 let activeTags = new Set()
 let playlistEntry = null
-let mentionCounts = {}
 
 let tagCloudExpanded = false
 
@@ -133,7 +131,6 @@ const filterAndRender = async () => {
     const deduped = filtered.filter(s => !seenUrls.has(s.url) && seenUrls.add(s.url))
     cards.innerHTML = deduped.map(feedsItemTemplate).join('')
     injectSourceRssButtons(cards)
-    injectMentionsLinks(cards, mentionCounts)
     setFeedContext(filtered)
     initModal()
     setFilteredItems(postsToOpmlItems(deduped))
@@ -171,7 +168,6 @@ const loadBrowse = async () => {
   const data = await res.json()
   allEntries = data.feeds || []
   allTags = data.tags || []
-  mentionCounts = data.mentionCounts || {}
 
   renderBrowse(allEntries, postTags.length ? postTags : data.tags || [])
   if (activeTags.size || qParam) await filterAndRender()
@@ -228,7 +224,6 @@ const openDrawer = async (id) => {
   setFeedContext(posts)
   feedEl.innerHTML = posts.map(feedsItemTemplate).join('')
   injectSourceRssButtons(feedEl)
-  injectMentionsLinks(feedEl, mentionCounts)
   initModal()
 
   feedEl.addEventListener('click', onFeedClick)
@@ -246,7 +241,6 @@ const loadPlaylist = async (id) => {
   if (!entry) {
     const data = await fetch('/api/discover').then(r => r.json())
     allEntries = data.feeds || []
-    mentionCounts = data.mentionCounts || mentionCounts
     allTags = data.tags || []
     entry = allEntries.find(e => e.id === id || e.slug === id)
   }
@@ -268,7 +262,6 @@ const loadPlaylist = async (id) => {
   setFeedContext(posts)
   el.innerHTML = posts.map(feedsItemTemplate).join('')
   injectSourceRssButtons(el)
-  injectMentionsLinks(el, mentionCounts)
   initModal()
 }
 
@@ -279,11 +272,10 @@ const showView = (name) => {
   document.getElementById('view-playlist').classList.toggle('hidden', name !== 'playlist')
 }
 
-const ensureMentionCounts = async () => {
-  if (Object.keys(mentionCounts).length && allTags.length) return
+const ensureTags = async () => {
+  if (allTags.length) return
   const data = await fetch('/api/discover').then(r => r.json()).catch(() => ({}))
-  mentionCounts = data.mentionCounts || mentionCounts
-  if (!allTags.length) allTags = data.tags || []
+  allTags = data.tags || []
 }
 
 const NEW_PAGE = 20
@@ -295,7 +287,7 @@ const loadNew = async () => {
   const cards = document.getElementById('discover-cards')
   document.getElementById('tag-cloud').innerHTML = ''
   cards.innerHTML = '<p class="muted">loading…</p>'
-  await ensureMentionCounts()
+  await ensureTags()
 
   let loadedPosts = []
   let cursor = null
@@ -316,7 +308,6 @@ const loadNew = async () => {
     frag.innerHTML = posts.map(feedsItemTemplate).join('')
     cards.insertBefore(frag, sentinel)
     injectSourceRssButtons(frag)
-    injectMentionsLinks(frag, mentionCounts)
   }
 
   const fetchPage = async () => {
@@ -354,11 +345,11 @@ const loadRandom = async () => {
   const cards = document.getElementById('discover-cards')
   cards.innerHTML = '<p class="muted">loading…</p>'
   document.getElementById('tag-cloud').innerHTML = ''
-  await ensureMentionCounts()
+  await ensureTags()
   const posts = await fetch('/api/discover/random').then(r => r.json()).catch(() => [])
   const withPlaylist = posts
   cards.innerHTML = withPlaylist.length ? withPlaylist.map(feedsItemTemplate).join('') : '<p class="muted">no posts found.</p>'
-  if (withPlaylist.length) { injectSourceRssButtons(cards); injectMentionsLinks(cards, mentionCounts) }
+  if (withPlaylist.length) injectSourceRssButtons(cards)
   setFeedContext(withPlaylist)
   initModal()
 }
@@ -369,7 +360,7 @@ const loadTag = async (tag) => {
   showHeader(false, true)
   const cards = document.getElementById('discover-cards')
   cards.innerHTML = '<p class="muted">loading…</p>'
-  await Promise.all([ensureMentionCounts(), ensurePostTags()])
+  await Promise.all([ensureTags(), ensurePostTags()])
   activeTags = new Set([tag])
   renderTagCloud(postTags.length ? postTags : allTags)
   const posts = await fetch(`/api/discover/tag/${encodeURIComponent(tag)}`).then(r => r.json()).catch(() => [])
@@ -378,7 +369,6 @@ const loadTag = async (tag) => {
   initModal()
   cards.innerHTML = posts.map(feedsItemTemplate).join('')
   injectSourceRssButtons(cards)
-  injectMentionsLinks(cards, mentionCounts)
   setFilteredItems(postsToOpmlItems(posts))
 }
 

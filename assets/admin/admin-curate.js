@@ -2,16 +2,16 @@ import { $, api, escHtml, timeAgo } from './admin-utils.js'
 
 const scanStatus = document.getElementById('curate-scan-status')
 
-const mentionsBtn = document.getElementById('btn-rebuild-mentions')
-if (mentionsBtn) {
-  mentionsBtn.addEventListener('click', async () => {
-    mentionsBtn.disabled = true
-    mentionsBtn.textContent = 'rebuilding…'
+const rebuildBtn = document.getElementById('btn-rebuild-candidates')
+if (rebuildBtn) {
+  rebuildBtn.addEventListener('click', async () => {
+    rebuildBtn.disabled = true
+    rebuildBtn.textContent = 'rebuilding…'
     if (scanStatus) scanStatus.textContent = ''
-    const res = await api('POST', '/api/discover/admin/build-link-graph')
-    mentionsBtn.disabled = false
-    mentionsBtn.textContent = 'rebuild mentions'
-    if (scanStatus) scanStatus.textContent = res.error ? `error: ${res.error}` : `rebuilt mentions from ${res.sources} sources · checked ${res.probed || 0} candidates, ${res.passed || 0} passed`
+    const res = await api('POST', '/api/discover/admin/rebuild-candidates')
+    rebuildBtn.disabled = false
+    rebuildBtn.textContent = 'rebuild candidates'
+    if (scanStatus) scanStatus.textContent = res.error ? `error: ${res.error}` : `read ${res.sources} sources · checked ${res.probed || 0} candidates, ${res.passed || 0} passed`
     if (!res.error) await renderCurate()
   })
 }

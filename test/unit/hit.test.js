@@ -1,4 +1,5 @@
 import { unit as test } from '../testpup.js'
+import { makeDb } from '../helpers/db.js'
 import { shouldSkip, identifyRssFeed, trackHit, clearTitleCache } from '../../worker/hit.js'
 
 test('shouldSkip: skips static extensions', t => { t.ok(shouldSkip('/assets/css/style.css')) })
@@ -12,11 +13,6 @@ test('shouldSkip: does not skip manifest.json locally (chalk classifies it centr
 test('shouldSkip: normal path is not skipped', t => { t.falsy(shouldSkip('/')) })
 test('shouldSkip: a query string does not make a page skippable', t => { t.falsy(shouldSkip('/?t=javascript')) })
 test('shouldSkip: extension check ignores query string', t => { t.ok(shouldSkip('/style.css?v=2')) })
-
-test('identifyRssFeed: mentions feed is prefixed', async t => {
-  const feed = await identifyRssFeed('/api/mentions/hackernews.xml', {})
-  t.is(feed, 'mentions:hackernews')
-})
 
 test('identifyRssFeed: generic assets/rss feed uses filename', async t => {
   const feed = await identifyRssFeed('/assets/rss/weekly.xml', {})
@@ -124,18 +120,18 @@ test('trackHit: forwards the response status when provided', async t => {
   t.is(body.status, 404)
 })
 
-test('trackHit: mentions feed under /api is not skipped', async t => {
+test('trackHit: a playlist feed under /api is not skipped', async t => {
   let captured = null
   await withMockFetch(async (url, init) => { captured = init; return new Response('ok') }, async () => {
-    const req = new Request('https://discover.brine.dev/api/mentions/hackernews.xml', {
+    const req = new Request('https://discover.brine.dev/api/discover/unlisted/rss', {
       headers: { 'cf-connecting-ip': '1.2.3.4' }
     })
-    await trackHit(req, { CHALK_HIT_SECRET: 'secret', DOMAIN_NAME: 'discover.brine.dev' })
+    await trackHit(req, { CHALK_HIT_SECRET: 'secret', DOMAIN_NAME: 'discover.brine.dev', DISCOVER_DB: makeDb() })
   })
 
   t.ok(captured !== null)
   const body = JSON.parse(captured.body)
-  t.is(body.rss_feed, 'mentions:hackernews')
+  t.is(body.rss_feed, 'unlisted')
 })
 
 test('trackHit: does not forward other /api requests', async t => {

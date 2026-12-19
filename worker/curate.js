@@ -5,8 +5,9 @@ import { getSourceDataBulk } from './db-sources.js'
 import { getCronState, setCronState } from './db-auth.js'
 import { feedStats, rejectReason, consentSignals } from './feed-stats.js'
 import { fetchSource, discoverUA } from './fetch-source.js'
-import { VIDEO_DOMAINS } from './link-graph.js'
 import { bareHost, blogDomain } from './utils.js'
+
+const VIDEO_DOMAINS = new Set(['youtube.com', 'youtu.be', 'vimeo.com', 'dailymotion.com', 'twitch.tv', 'rumble.com'])
 
 const SKIP_CURATE_DOMAINS = new Set([
   'twitter.com', 'x.com', 't.co', 'facebook.com', 'fb.com', 'instagram.com',

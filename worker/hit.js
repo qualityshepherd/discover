@@ -39,9 +39,6 @@ export const shouldSkip = (path) => {
 // routes, else null. Checked ahead of shouldSkip since several of these
 // live under /api, which is otherwise skipped.
 export async function identifyRssFeed (path, env) {
-  const mentions = path.match(/^\/api\/mentions\/([^/]+)\.xml$/)
-  if (mentions) return `mentions:${mentions[1]}`
-
   const playlist = path.match(/^\/api\/discover\/([^/]+)\/rss$/)
   if (playlist) return playlistLabel(env, playlist[1])
 

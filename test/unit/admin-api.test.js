@@ -316,3 +316,26 @@ test('saveFeed never stores a trailing slash, and two spellings of one feed coll
   await saveFeed(db, { id: 'p1', slug: 'p1', title: 'one', sources: ['https://a.test/feed/', 'https://a.test/feed', ' https://b.test/rss// '] })
   t.deepEqual((await getFeed(db, 'p1')).sources.sort(), ['https://a.test/feed', 'https://b.test/rss'])
 })
+
+// mentions moved to blogroll: discover reads, it doesn't harvest links
+
+test('list: the public list carries no mention counts', async t => {
+  const { call } = await setup()
+  const { status, body } = await call('GET', '/api/discover', null, null)
+  t.is(status, 200)
+  t.falsy('mentionCounts' in body)
+})
+
+test('rebuild candidates: finds candidates and writes no mentions', async t => {
+  const { db, call } = await setup()
+  await saveSourceData(db, 'https://a.test/feed', { posts: [{ url: 'https://a.test/1', title: 'one', content: '<p><a href="https://bob.test/x">x</a></p>' }] })
+  await saveSourceData(db, 'https://bob.test/feed', { posts: [] })
+  await saveFeed(db, { id: 'p1', slug: 'p1', title: 'one', sources: ['https://a.test/feed', 'https://bob.test/feed'] })
+  const stub = stubFetch({})
+  try {
+    const { status, body } = await call('POST', '/api/discover/admin/rebuild-candidates')
+    t.is(status, 200)
+    t.ok(body.ok)
+  } finally { stub.restore() }
+  t.is(rows(db, 'SELECT * FROM mentions').length, 0)
+})

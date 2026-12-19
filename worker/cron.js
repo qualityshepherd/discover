@@ -4,7 +4,6 @@ import { getBlocked } from './db-moderation.js'
 import { getCronState, setCronState } from './db-auth.js'
 import { savePostTags } from './db-search.js'
 import { fetchSource, computeFrequency, findImage, applySourceDatas, trimPosts } from './fetch-source.js'
-import { buildLinkGraph } from './link-graph.js'
 import { maybeBuildCurateCandidates } from './curate.js'
 
 // 15 feeds x 3 worst-case fetches = 45, leaving room for the curate probes
@@ -67,7 +66,6 @@ export const checkDiscoverFeeds = async (env) => {
   if (changedFeeds.length) await Promise.all(changedFeeds.map(f => saveFeed(db, f, { syncChildren: false })))
 
   const allSourceUrls = await getAllSourceUrls(db)
-  await buildLinkGraph(db, allSourceUrls, freshData).catch(err => console.error('buildLinkGraph failed:', err))
   await maybeBuildCurateCandidates(db, allSourceUrls, freshData, env.DOMAIN_NAME).catch(err => console.error('buildCurateCandidates failed:', err))
 
   await Promise.all([

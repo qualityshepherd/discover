@@ -37,8 +37,8 @@ const SEC_HEADERS = {
   'Referrer-Policy': 'strict-origin-when-cross-origin'
 }
 
-const htmlRes = (body, extra = {}) =>
-  new Response(body, { headers: { 'Content-Type': 'text/html;charset=utf-8', ...SEC_HEADERS, ...extra } })
+export const htmlRes = (body, status = 200) =>
+  new Response(body, { status, headers: { 'Content-Type': 'text/html;charset=utf-8', ...SEC_HEADERS } })
 
 const withSec = async (res) => {
   const r = await res
@@ -154,7 +154,7 @@ async function route (req, env, ctx) {
   // Unknown page routes → 404
   if (!path.includes('.')) {
     const body = await env.ASSETS.fetch(new Request(new URL('/404.html', req.url))).then(r => r.text()).catch(() => 'Not found')
-    return htmlRes(body, { status: 404 })
+    return htmlRes(body, 404)
   }
 
   return env.ASSETS.fetch(req)

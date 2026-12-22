@@ -52,7 +52,9 @@ const safeHref = (href, base) => {
 const IMAGE_EXT = /\.(jpe?g|png|gif|webp|svg)(\?|$)/i
 
 const stripSubstackFooter = (str) => {
-  str = str.replace(/<p[^>]*>[\s\S]*?(?:on (?:Spotify|Apple Music|YouTube|Tidal|Amazon Music)|Subscribe now)[\s\S]*?<\/p>/gi, '')
+  // one paragraph at a time, and only the platforms as substack spells them:
+  // "podcasts on youtube" in someone's prose stays
+  str = str.replace(/<p[^>]*>(?:(?!<\/p>)[\s\S])*?(?:on (?:Spotify|Apple Music|YouTube|Tidal|Amazon Music)|Subscribe now)(?:(?!<\/p>)[\s\S])*?<\/p>/g, '')
   str = str.replace(/<a[^>]*>[^<]*on (?:Spotify|Apple Music|YouTube|Tidal|Amazon Music)[^<]*<\/a>/gi, '')
   str = str.replace(/<a[^>]*substack[^>]*>\s*Subscribe now\s*<\/a>/gi, '')
   return str.trimEnd()

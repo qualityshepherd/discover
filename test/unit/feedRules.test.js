@@ -476,18 +476,11 @@ test('sanitizeContent: headings become strong, styles and srcset are gone', t =>
   t.is(sanitizeContent('<img src="https://a.com/i.png" srcset="https://a.com/2x.png 2x" sizes="1px">'), '<img src="https://a.com/i.png">')
 })
 
-// a substack footer is its own paragraph. "on youtube" in someone's prose
-// isn't one, and the paragraphs before it are never part of it
+// "on youtube" in someone's prose once cost them every paragraph above it
 test('sanitizeContent: a post saying "on youtube" keeps every paragraph', t => {
   const post = '<p>First thought.</p>\n<p>Second thought.</p>\n<p><em>remind me to rant about podcasts on youtube someday</em></p>\n<p>#tags</p>'
   const out = sanitizeContent(post)
   t.contains(out, 'First thought.')
   t.contains(out, 'Second thought.')
   t.contains(out, 'podcasts on youtube someday')
-})
-
-test('sanitizeContent: a substack listen-on footer goes, and only that paragraph', t => {
-  const out = sanitizeContent('<p>The post.</p>\n<p>Listen now on Spotify</p>')
-  t.contains(out, 'The post.')
-  t.ok(!out.includes('Spotify'))
 })

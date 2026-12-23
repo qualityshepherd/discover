@@ -168,10 +168,25 @@ const parseAtomEntry = (entryXml, feedMeta) => {
   }
 }
 
+// the blog's own picture: rss <image>, else atom <logo> or <icon>. only
+// before the first post, so a post's image is never mistaken for it
+// (copied from blogroll)
+const feedImage = (xml, base) => {
+  const firstPost = xml.search(/<(item|entry)\b/i)
+  const head = firstPost > 0 ? xml.slice(0, firstPost) : xml
+  const found = /<image\b[^>]*>[\s\S]*?<url>\s*(?:<!\[CDATA\[)?\s*([^<\]\s]+)/i.exec(head) ||
+    /<logo>\s*([^<\s]+)/i.exec(head) || /<icon>\s*([^<\s]+)/i.exec(head)
+  if (!found) return null
+  try {
+    const url = new URL(decodeEntities(found[1]), base)
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null
+  } catch { return null }
+}
+
 // Public API
 
 export const parseFeed = (xml, feedConfig) => {
-  const feedMeta = { title: parseFeedTitle(xml, feedConfig.url), url: feedConfig.url }
+  const feedMeta = { title: parseFeedTitle(xml, feedConfig.url), url: feedConfig.url, image: feedImage(xml, feedConfig.url) }
   const isPodcast = xml.includes('xmlns:itunes')
   return isAtom(xml)
     ? splitEntries(xml).map(e => parseAtomEntry(e, feedMeta))

@@ -473,7 +473,7 @@ test('sanitizeContent: non-whitelisted iframes go, whitelisted ones stay', t => 
 
 test('sanitizeContent: headings become strong, styles and srcset are gone', t => {
   t.is(sanitizeContent('<h2 id="x" style="color:red">hi</h2>'), '<strong>hi</strong>')
-  t.is(sanitizeContent('<img src="https://a.com/i.png" srcset="https://a.com/2x.png 2x" sizes="1px">'), '<img src="https://a.com/i.png">')
+  t.is(sanitizeContent('<img src="https://a.com/i.png" srcset="https://a.com/2x.png 2x" sizes="1px">'), '<img src="https://a.com/i.png" referrerpolicy="no-referrer">')
 })
 
 // "on youtube" in someone's prose once cost them every paragraph above it
@@ -483,4 +483,12 @@ test('sanitizeContent: a post saying "on youtube" keeps every paragraph', t => {
   t.contains(out, 'First thought.')
   t.contains(out, 'Second thought.')
   t.contains(out, 'podcasts on youtube someday')
+})
+
+// some blogs refuse a picture when the referrer is another site (randomwire: 403)
+test('processContent: every picture in a post loads without saying where from', t => {
+  const html = processContent('<p><img src="https://randomwire.com/a.jpeg" alt="moor"></p><p>more: https://randomwire.com/b.jpeg</p>', 'https://randomwire.com/feed/')
+  const images = html.match(/<img\b[^>]*>/g)
+  t.is(images.length, 2)
+  for (const image of images) t.contains(image, 'referrerpolicy="no-referrer"')
 })

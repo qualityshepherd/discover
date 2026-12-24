@@ -44,14 +44,14 @@ export const feedsItemTemplate = (item) => {
   return `
   <div class="post feed-post" data-url="${escHtml(url)}" data-feed-url="${escHtml(safeUrl(item.feed?.url || ''))}">
     <div class="feed-meta">
-      ${avatar ? `<img class="feed-avatar" src="${avatar}" alt="">` : ''}
+      ${avatar ? `<img class="feed-avatar" src="${avatar}" alt="" referrerpolicy="no-referrer">` : ''}
       ${url
         ? `<a class="feed-source-name" href="${escHtml(url)}" target="_blank" rel="noopener" title="${sourceName}">${sourceName}</a>`
         : `<span class="feed-source-name" title="${sourceName}">${sourceName}</span>`}
       <span class="date">${escHtml(dateStr)}</span>
     </div>
     <div class="feed-body feed-open">
-      <img class="feed-thumb" src="${escHtml(thumb)}" alt="" loading="lazy">
+      <img class="feed-thumb" src="${escHtml(thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">
       <div class="feed-body-text">
         ${item.title ? `<h2 class="post-title">${stripHtml(item.title)}</h2>` : ''}
         ${text ? `<p class="feed-blurb">${text}</p>` : ''}

@@ -58,13 +58,13 @@ const stripRedditFooter = (str) => {
 const linkifyImages = (str) => {
   str = str.replace(/<a href="(https?:\/\/[^"]+)"[^>]*>\s*https?:\/\/[^\s<]+\s*<\/a>/gi, (_, href) => {
     return IMAGE_EXT.test(href)
-      ? `<img src="${href}" loading="lazy" style="max-width:100%;height:auto;">`
+      ? `<img src="${href}" loading="lazy" referrerpolicy="no-referrer" style="max-width:100%;height:auto;">`
       : `<a href="${href}" target="_blank" rel="noopener">${href}</a>`
   })
   str = str.replace(/(["'>]?)(https?:\/\/[^\s<>"']+)/g, (match, prefix, url) => {
     if (prefix) return match
     return IMAGE_EXT.test(url)
-      ? `<img src="${url}" loading="lazy" style="max-width:100%;height:auto;">`
+      ? `<img src="${url}" loading="lazy" referrerpolicy="no-referrer" style="max-width:100%;height:auto;">`
       : `<a href="${url}" target="_blank" rel="noopener">${url}</a>`
   })
   return str
@@ -154,6 +154,8 @@ const rebuildTag = (close, rawName, attrStr, base) => {
   }
   for (const key of allowed) if (key in attrs) out.push(attrs[key] === '' ? key : `${key}="${escHtml(attrs[key])}"`)
   if (name === 'a') out.push('target="_blank"', 'rel="noopener"')
+  // some blogs refuse their pictures to other sites: say nothing about where from
+  if (name === 'img') out.push('referrerpolicy="no-referrer"')
   return `<${name}${out.length ? ' ' + out.join(' ') : ''}>`
 }
 

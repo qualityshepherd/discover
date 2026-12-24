@@ -31,3 +31,11 @@ test('card: no picture anywhere is still a letter', t => {
   const [post] = parseFeed(rss.replace(/<image>.*?<\/image>/, ''), { url: 'https://brine.dev/rss/blog' })
   t.contains(feedsItemTemplate(post), 'data:image/svg+xml')
 })
+
+// randomwire answers 403 when the referrer is discover, 200 when there is none
+test('card: its pictures load without saying where from, so hotlink blocks pass', t => {
+  const [post] = parseFeed(rss.replace('&lt;p&gt;words', '&lt;img src="https://brine.dev/photo.jpg"&gt;&lt;p&gt;words'), { url: 'https://brine.dev/rss/blog' })
+  const images = feedsItemTemplate(post).match(/<img\b[^>]*>/g)
+  t.is(images.length, 2)
+  for (const image of images) t.contains(image, 'referrerpolicy="no-referrer"')
+})

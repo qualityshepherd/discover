@@ -421,6 +421,19 @@ a.feed-source-name:hover {
   height: 14px;
 }
 
+.feed-source-name .feed-avatar {
+  vertical-align: -2px;
+  margin-right: 6px;
+}
+
+a.date {
+  color: var(--color-text-muted);
+}
+
+a.date:hover {
+  color: var(--color-accent);
+}
+
 .feed-content {
   margin-top: var(--space-2);
   line-height: 1.6;
@@ -433,6 +446,12 @@ a.feed-source-name:hover {
   align-items: flex-start;
   cursor: pointer;
   margin-top: var(--space-2);
+}
+
+/* a guest's row is a link to the post: it looks the same as the owner's */
+a.feed-body,
+a.feed-body:hover {
+  color: inherit;
 }
 
 .feed-body:hover .post-title {

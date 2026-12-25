@@ -1,4 +1,4 @@
-import { stripHtml, blurb, extractFirstImage, sourceLabel, escHtml } from './feedRules.js'
+import { stripHtml, postBlurb, extractFirstImage, sourceLabel, escHtml } from './feedRules.js'
 
 const formatDate = (dateStr) => {
   try {
@@ -28,11 +28,19 @@ export const feedsItemTemplate = (item) => {
   const url = safeUrl(item.url)
   const domain = feedDomain(url)
   const avatar = domain ? `https://www.google.com/s2/favicons?domain=${domain}&sz=16` : ''
+  const avatarImg = avatar ? `<img class="feed-avatar" src="${avatar}" alt="" referrerpolicy="no-referrer">` : ''
   const dateStr = formatDate(item.date)
+  // the owner gets the post and reads it here. a guest gets its row, worked
+  // out by the server, and reads the post on its own site
+  const reader = 'content' in item
   // the post's picture, else its blog's, else a letter
-  const thumb = extractFirstImage(item.content || '', item.url) || safeUrl(item.feed?.image || '') || thumbPlaceholder(item.feed?.title || domain)
-  const contentForBlurb = (item.content || '').replace(/<style[\s\S]*?<\/style>/gi, '')
-  const text = blurb(contentForBlurb)
+  const thumb = (reader ? extractFirstImage(item.content || '', item.url) : safeUrl(item.thumb || '')) ||
+    safeUrl(item.feed?.image || '') || thumbPlaceholder(item.feed?.title || domain)
+  const text = reader ? postBlurb(item.content) : escHtml(item.blurb || '')
+  const home = url ? `${new URL(url).origin}/` : ''
+  const body = reader
+    ? '<div class="feed-body feed-open">'
+    : `<a class="feed-body" href="${escHtml(url)}" target="_blank" rel="noopener">`
 
   const sourceName = escHtml(sourceLabel(item.author, item.feed?.title || domain))
   const playlistBadge = item.playlists?.length
@@ -44,19 +52,20 @@ export const feedsItemTemplate = (item) => {
   return `
   <div class="post feed-post" data-url="${escHtml(url)}" data-feed-url="${escHtml(safeUrl(item.feed?.url || ''))}">
     <div class="feed-meta">
-      ${avatar ? `<img class="feed-avatar" src="${avatar}" alt="" referrerpolicy="no-referrer">` : ''}
+      ${home
+        ? `<a class="feed-source-name" href="${escHtml(home)}" target="_blank" rel="noopener" title="${sourceName}">${avatarImg}${sourceName}</a>`
+        : `<span class="feed-source-name" title="${sourceName}">${avatarImg}${sourceName}</span>`}
       ${url
-        ? `<a class="feed-source-name" href="${escHtml(url)}" target="_blank" rel="noopener" title="${sourceName}">${sourceName}</a>`
-        : `<span class="feed-source-name" title="${sourceName}">${sourceName}</span>`}
-      <span class="date">${escHtml(dateStr)}</span>
+        ? `<a class="date" href="${escHtml(url)}" target="_blank" rel="noopener">${escHtml(dateStr)}</a>`
+        : `<span class="date">${escHtml(dateStr)}</span>`}
     </div>
-    <div class="feed-body feed-open">
+    ${body}
       <img class="feed-thumb" src="${escHtml(thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">
       <div class="feed-body-text">
         ${item.title ? `<h2 class="post-title">${stripHtml(item.title)}</h2>` : ''}
         ${text ? `<p class="feed-blurb">${text}</p>` : ''}
       </div>
-    </div>
+    ${reader ? '</div>' : '</a>'}
     ${playlistBadge ? `<div class="feed-playlists">${playlistBadge}</div>` : ''}
   </div>
   `

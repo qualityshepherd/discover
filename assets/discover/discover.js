@@ -4,6 +4,14 @@ import { openModal, initModal, resetModal, setFeedContext, getFeedItem } from '.
 import { renderTag, renderCard } from './render.js'
 import { handleRssCopy, injectSourceRssButtons } from './playlist-actions.js'
 
+// the owner's login reads posts whole; everyone else gets rows
+const asReader = () => {
+  try {
+    const token = localStorage.getItem('discover_token')
+    return token ? { headers: { authorization: `Bearer ${token}` } } : {}
+  } catch { return {} }
+}
+
 // Avatar images (feed favicons) hide themselves on load failure instead of
 // showing a broken-image icon. error events don't bubble, so this has to be
 // a capture-phase listener on document rather than a normal delegated one -
@@ -118,7 +126,7 @@ const filterAndRender = async () => {
     const params = new URLSearchParams()
     if (q) params.set('q', q)
     if (activeTags.size) params.set('tag', [...activeTags][0])
-    const results = await fetch(`/api/discover/search?${params}`).then(r => r.json()).catch(() => [])
+    const results = await fetch(`/api/discover/search?${params}`, asReader()).then(r => r.json()).catch(() => [])
     let filtered = results
     if (activeTags.size > 1) {
       filtered = results.filter(s =>
@@ -215,7 +223,7 @@ const openDrawer = async (id) => {
 
   const feedEl = drawer.querySelector('.discover-drawer-feed')
 
-  const res = await fetch(`/api/discover/${id}`)
+  const res = await fetch(`/api/discover/${id}`, asReader())
   if (!res.ok) { feedEl.innerHTML = '<p class="muted">could not load feed.</p>'; return }
   const posts = await res.json()
 
@@ -254,7 +262,7 @@ const loadPlaylist = async (id) => {
     document.getElementById('btn-opml-playlist').href = `/api/discover/${id}/opml`
   }
 
-  const res = await fetch(`/api/discover/${id}`)
+  const res = await fetch(`/api/discover/${id}`, asReader())
   if (!res.ok) { el.innerHTML = '<p class="muted">could not load feed.</p>'; return }
   const posts = await res.json()
   if (!posts.length) { el.innerHTML = '<p class="muted">no posts found.</p>'; return }
@@ -315,7 +323,7 @@ const loadNew = async () => {
     fetching = true
     const params = new URLSearchParams({ limit: NEW_PAGE })
     if (cursor) params.set('before', cursor)
-    const data = await fetch(`/api/discover/new?${params}`).then(r => r.json()).catch(() => ({ posts: [], nextCursor: null }))
+    const data = await fetch(`/api/discover/new?${params}`, asReader()).then(r => r.json()).catch(() => ({ posts: [], nextCursor: null }))
     fetching = false
     cursor = data.nextCursor
     if (!data.nextCursor) done = true
@@ -346,7 +354,7 @@ const loadRandom = async () => {
   cards.innerHTML = '<p class="muted">loading…</p>'
   document.getElementById('tag-cloud').innerHTML = ''
   await ensureTags()
-  const posts = await fetch('/api/discover/random').then(r => r.json()).catch(() => [])
+  const posts = await fetch('/api/discover/random', asReader()).then(r => r.json()).catch(() => [])
   const withPlaylist = posts
   cards.innerHTML = withPlaylist.length ? withPlaylist.map(feedsItemTemplate).join('') : '<p class="muted">no posts found.</p>'
   if (withPlaylist.length) injectSourceRssButtons(cards)
@@ -363,7 +371,7 @@ const loadTag = async (tag) => {
   await Promise.all([ensureTags(), ensurePostTags()])
   activeTags = new Set([tag])
   renderTagCloud(postTags.length ? postTags : allTags)
-  const posts = await fetch(`/api/discover/tag/${encodeURIComponent(tag)}`).then(r => r.json()).catch(() => [])
+  const posts = await fetch(`/api/discover/tag/${encodeURIComponent(tag)}`, asReader()).then(r => r.json()).catch(() => [])
   if (!posts.length) { cards.innerHTML = `<p class="muted">no posts tagged #${escHtml(tag)} yet.</p>`; setFilteredItems([]); return }
   setFeedContext(posts)
   initModal()

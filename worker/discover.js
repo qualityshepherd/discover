@@ -21,6 +21,7 @@ import {
 import { handlePlaylistSourceAdd, handlePlaylistRefresh, handlePlaylistSourceRemove } from './discover-admin-playlists.js'
 import { handleCurateGet, handleCurateApprove, handleCurateDismissCandidate } from './discover-admin-curate.js'
 import { handleOpml, handlePlaylistRss } from './discover-opml.js'
+import { guestPost, ownerPost, isOwnerRequest, readerHeaders } from './guest.js'
 
 const cors = (res) => {
   res.headers.set('Access-Control-Allow-Origin', '*')
@@ -51,17 +52,17 @@ const handleList = async (db, url) => {
 }
 
 // GET /api/discover/:id
-const handlePlaylist = async (db, id) => {
+const handlePlaylist = async (db, id, shape) => {
   const entry = await getFeed(db, id)
   if (!entry) return json({ error: 'not found' }, 404)
-  const posts = entry.previewPosts || []
+  const posts = (entry.previewPosts || []).map(shape)
   return cors(new Response(JSON.stringify(posts), {
     headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600' }
   }))
 }
 
 // GET /api/discover/random
-const handleRandom = async (db) => {
+const handleRandom = async (db, shape) => {
   const sources = await getRandomSourcePosts(db)
   const seen = new Set()
   const all = sources
@@ -71,7 +72,7 @@ const handleRandom = async (db) => {
     const j = Math.floor(Math.random() * (i + 1));
     [all[i], all[j]] = [all[j], all[i]]
   }
-  return cors(json(all.slice(0, 100)))
+  return cors(json(all.slice(0, 100).map(shape)))
 }
 
 // GET /api/discover/new?limit=20&before=<cursor>
@@ -80,7 +81,7 @@ const handleRandom = async (db) => {
 // now. cursor is (date, url) not an offset, so new posts landing mid-scroll
 // can't shift pages around, and url breaks ties when a cron batch drops a
 // bunch of posts with the same timestamp
-export const handleNew = async (db, url) => {
+export const handleNew = async (db, url, shape = ownerPost) => {
   const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
   const sources = await getNewestSourcePosts(db)
   const seen = new Set()
@@ -100,7 +101,33 @@ export const handleNew = async (db, url) => {
   const page = posts.slice(sliceStart, sliceStart + limit)
   const last = page[page.length - 1]
   const nextCursor = page.length === limit ? btoa(JSON.stringify({ date: last.date, url: last.url })) : null
-  return cors(json({ posts: page, nextCursor }))
+  return cors(json({ posts: page.map(shape), nextCursor }))
+}
+
+// the routes that answer with posts: the owner reads them whole, guests get
+// rows. null when the path isn't one of them
+const READER_ROUTES = [
+  [/^\/api\/discover\/random$/, (db, url, shape) => handleRandom(db, shape)],
+  [/^\/api\/discover\/new$/, (db, url, shape) => handleNew(db, url, shape)],
+  [/^\/api\/discover\/tag\/([^/]+)$/, async (db, url, shape, tag) =>
+    cors(json((await getPostsByTag(db, decodeURIComponent(tag).toLowerCase())).map(shape)))],
+  [/^\/api\/discover\/search$/, async (db, url, shape) => {
+    const q = url.searchParams.get('q')?.trim()
+    const tag = url.searchParams.get('tag') || undefined
+    return cors(json((await searchSources(db, { q, tag })).map(shape)))
+  }],
+  // /:id last: it'd match the others
+  [/^\/api\/discover\/([^/]+)$/, (db, url, shape, id) => handlePlaylist(db, id, shape)]
+]
+
+const readerRoute = async (req, env, url, path) => {
+  for (const [pattern, handler] of READER_ROUTES) {
+    const match = path.match(pattern)
+    if (!match) continue
+    const owner = await isOwnerRequest(req, env)
+    return readerHeaders(await handler(env.DISCOVER_DB, url, owner ? ownerPost : guestPost, match[1]), owner)
+  }
+  return null
 }
 
 // POST /api/discover/submit — public submission, no auth. Rate-limited by IP
@@ -161,30 +188,15 @@ export const handleDiscover = async (req, env, ctx) => {
 
   // Public routes — no auth
   if (method === 'GET' && path === '/api/discover') return handleList(db, url)
-  if (method === 'GET' && path === '/api/discover/random') return handleRandom(db)
-  if (method === 'GET' && path === '/api/discover/new') return handleNew(db, url)
   if (method === 'GET' && path === '/api/discover/tags') {
     return cors(new Response(JSON.stringify(await getTagCloud(db)), {
       headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=300' }
     }))
   }
-  const tagMatch = path.match(/^\/api\/discover\/tag\/([^/]+)$/)
-  if (tagMatch && method === 'GET') {
-    const tag = decodeURIComponent(tagMatch[1]).toLowerCase()
-    return cors(json(await getPostsByTag(db, tag)))
-  }
   if (method === 'POST' && path === '/api/discover/submit') return handleSubmit(req, db, env.DOMAIN_NAME)
-  if (method === 'GET' && path === '/api/discover/search') {
-    const q = url.searchParams.get('q')?.trim()
-    const tag = url.searchParams.get('tag') || undefined
-    return cors(json(await searchSources(db, { q, tag })))
-  }
-
-  // /:id routes
-  const idMatch = path.match(/^\/api\/discover\/([^/]+)$/)
-  if (idMatch) {
-    const id = idMatch[1]
-    if (method === 'GET') return handlePlaylist(db, id)
+  if (method === 'GET') {
+    const posts = await readerRoute(req, env, url, path)
+    if (posts) return posts
   }
 
   const opmlMatch = path.match(/^\/api\/discover\/([^/]+)\/opml$/)

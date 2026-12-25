@@ -254,6 +254,9 @@ export const blurb = (html, maxLen = 420) => {
   return last > maxLen * 0.5 ? text.slice(0, last + 1) : cut.trimEnd() + '…'
 }
 
+// a post's row text: the page and the server cut it the same way
+export const postBlurb = html => blurb((html || '').replace(/<style[\s\S]*?<\/style>/gi, ''))
+
 export const extractFirstImage = (html, base = null) => {
   if (!html) return ''
   const decoded = decodeEntities(html)

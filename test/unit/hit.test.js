@@ -115,3 +115,26 @@ test('trackHit: does nothing without a resolvable IP', async t => {
 test('trackHit: respects discover_skip cookie', async t => {
   t.is((await sendHit('/', { headers: { 'cf-connecting-ip': '1.2.3.4', cookie: 'discover_skip=1' } })).length, 0)
 })
+
+// chrome opening a page: the headers and connection chalk weighs
+const browserVisit = (url) => {
+  const req = new Request(url, {
+    headers: { 'cf-connecting-ip': '203.0.113.9', 'user-agent': 'Mozilla/5.0', 'sec-fetch-mode': 'navigate', 'accept-language': 'en-US,en;q=0.9', 'sec-ch-ua': '"Chromium";v="131"' }
+  })
+  Object.defineProperty(req, 'cf', { value: { tlsClientKeyExchangeGroup: 'X25519MLKEM768', clientTcpRtt: 22 } })
+  return req
+}
+
+// what a browser sends and a script often doesn't, for chalk to weigh
+test('trackHit: sends what the browser sent', async t => {
+  const chalkServer = await chalk()
+  try {
+    await trackHit(browserVisit('https://discover.brine.dev/'), { CHALK_URL: chalkServer.url, CHALK_HIT_SECRET: 's', DOMAIN_NAME: 'discover.brine.dev' }, 200)
+    const [hit] = chalkServer.hits
+    t.is(hit.signals.fetchMode, 'navigate')
+    t.is(hit.signals.lang, 'en-US,en;q=0.9')
+    t.is(hit.signals.clientHints, '"Chromium";v="131"')
+    t.is(hit.signals.tlsGroup, 'X25519MLKEM768')
+    t.is(hit.signals.rtt, 22)
+  } finally { await chalkServer.close() }
+})

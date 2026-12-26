@@ -1,7 +1,7 @@
 import { json, parseJsonBody, sameBlog, cleanFeedUrl, bareHost, blogDomain } from './utils.js'
 import { isFullText } from './feed-stats.js'
 import { makeId, getSourceData, deleteSourceData, getAllSourceUrls } from './db-sources.js'
-import { getFeed, saveFeed, getFeeds, removeFromIndex, getFeedsBySourceUrl, generateUniqueSlug, slugify } from './db-feeds.js'
+import { getFeed, saveFeed, getFeeds, deletePlaylist, getFeedsBySourceUrl, generateUniqueSlug, slugify } from './db-feeds.js'
 import { isBlocked, isUrlBlocked, getPending, savePending, getBlocked, saveBlocked, addDismissedDomain } from './db-moderation.js'
 import { deletePostTags } from './db-search.js'
 import { fetchAndSaveSource, applySourceDatas, fetchSource } from './fetch-source.js'
@@ -138,7 +138,7 @@ export const handleEdit = async (req, db, id) => {
 export const handleDelete = async (db, id) => {
   const feed = await getFeed(db, id)
   if (!feed) return json({ error: 'not found' }, 404)
-  await removeFromIndex(db, id)
+  await deletePlaylist(db, id)
   return json({ ok: true })
 }
 

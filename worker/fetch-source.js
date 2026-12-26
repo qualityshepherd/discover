@@ -31,10 +31,8 @@ const stripProcessingInstructions = (xml) => xml.replace(/<\?(?!xml\s)[^?]*\?>/g
 export const discoverUA = (domain) => domain ? `discover/1.0 (+https://${domain}; RSS reader)` : 'discover/1.0 (RSS reader)'
 const fetchHeaders = (domain) => ({ 'User-Agent': discoverUA(domain), Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*' })
 
-// Generous for even a large RSS feed, small enough to bound a malicious or
-// misbehaving server from making us buffer an unbounded response. Enforced
-// by counting streamed bytes rather than trusting Content-Length, which a
-// server can omit or lie about.
+// plenty for any real feed. counted as it streams: Content-Length can be
+// missing or lie
 const MAX_RESPONSE_BYTES = 5 * 1024 * 1024
 
 export const readLimitedText = async (res, maxBytes) => {

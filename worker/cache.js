@@ -1,9 +1,6 @@
-// Edge cache for public, non-personalized GET routes (RSS feeds + discover API).
-//
-// Uses the Workers Cache API directly instead of relying on a bare Cache-Control
-// header, because whether Cloudflare caches a Worker response at the edge otherwise
-// depends on zone Cache Rules. Note: caches.default only works on a custom domain
-// (not *.workers.dev), which discover.brine.dev is.
+// the edge cache for public GETs: feeds and the reader api. the cache api
+// directly, since a bare Cache-Control depends on zone rules. caches.default
+// needs a custom domain, not *.workers.dev
 
 export const EDGE_CACHE_CONTROL = 'public, max-age=300, s-maxage=1800'
 

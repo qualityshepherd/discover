@@ -14,11 +14,8 @@ const asReader = () => {
   } catch { return {} }
 }
 
-// Avatar images (feed favicons) hide themselves on load failure instead of
-// showing a broken-image icon. error events don't bubble, so this has to be
-// a capture-phase listener on document rather than a normal delegated one -
-// catches it regardless of which module (here or modal.js) rendered the img.
-// A CSP that blocks inline handlers means this can't just be onerror="...".
+// an avatar that fails to load hides. error events don't bubble, so it's a
+// capture listener; the csp rules out onerror=
 document.addEventListener('error', (e) => {
   if (e.target.classList?.contains('feed-avatar')) e.target.style.display = 'none'
 }, true)
@@ -288,10 +285,8 @@ const loadNew = async () => {
 
   const appendPage = (posts) => {
     loadedPosts = loadedPosts.concat(posts)
-    // let the modal's own prev/next fetch the next page itself once you
-    // read past what's loaded so far - reading via arrow keys never
-    // scrolls the sentinel into view, so the IntersectionObserver below
-    // never fires on its own
+    // arrow keys never scroll the sentinel into view, so the modal fetches
+    // the next page itself when you read past the end
     setFeedContext(loadedPosts, done ? null : fetchPage)
     initModal()
     const frag = document.createElement('div')

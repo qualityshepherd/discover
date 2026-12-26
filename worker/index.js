@@ -6,11 +6,8 @@ import { getFeed } from './db-feeds.js'
 import { xmlAttr as escHtml } from './utils.js'
 import { isEdgeCacheable, withEdgeCache } from './cache.js'
 
-// Hash of the inline theme-init <script> - identical in discover/index.html,
-// about/index.html and 404.html (test/unit/csp.test.js fails if any of them
-// drift from this without the hash getting updated too). It runs before
-// paint to avoid a flash of the wrong theme, which is why it's inline
-// instead of an external file like everything else.
+// the inline theme script, run before paint so the theme doesn't flash.
+// csp.test.js fails if the three pages that carry it drift from this hash
 export const THEME_INIT_SCRIPT_HASH = "'sha256-bvBIUAeQ2tzEYRLy8ZwPtRT/ss5nYHCavo4Wt0GU1do='"
 
 // enforced. feed html is sanitized, but if something slips past the
@@ -47,11 +44,8 @@ const withSec = async (res) => {
   return new Response(r.body, { status: r.status, headers: h })
 }
 
-// paths the server just hands the SPA shell to, no extra work. every route
-// discover.js's route() handles needs to be listed here too, or a refresh
-// 404s even though clicking there from inside the app works fine. bit us
-// twice already (/tag/*, /filters). /discover/:id isn't here - it needs its
-// own block below for the SEO meta + slug redirect stuff, which needs D1
+// routes the page draws itself: each needs a line here, or a refresh 404s.
+// /discover/:id has its own block below (meta tags, slug redirect)
 export const isSpaRoute = (path) =>
   path === '/' || path === '/new' || path === '/random' || path === '/filters' || path.startsWith('/tag/')
 

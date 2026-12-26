@@ -1,8 +1,5 @@
-// Discover forwards raw hit signal to chalk (chalk.brine.dev) — bot/device/
-// RSS-subscriber classification all happen there now, not here. This file
-// only decides scope (is this even a candidate event worth a network call)
-// and identifies which of discover's several RSS feed routes a hit belongs
-// to — routing knowledge only this app has.
+// chalk does the classifying. this only skips what isn't a visit and names
+// discover's feed routes, which only discover knows
 import { getFeed } from './db-feeds.js'
 
 // Playlist titles only label analytics events, so a stale title is harmless.

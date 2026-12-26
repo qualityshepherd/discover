@@ -7,10 +7,8 @@ let currentIndex = -1
 let modalReady = false
 let loadMore = null
 
-// Called by discover.js after loading posts for a drawer or playlist.
-// onLoadMore is optional - only New paginates, so only it passes one. When
-// prev/next hits the end of what's loaded so far, the modal calls it to
-// fetch the next page instead of just stopping there.
+// the posts prev/next walk through. only New paginates: its onLoadMore
+// fetches the next page at the end
 export const setFeedContext = (posts, onLoadMore = null) => {
   feedList = posts
   feedItems = new Map(posts.map(p => [p.url, p]))

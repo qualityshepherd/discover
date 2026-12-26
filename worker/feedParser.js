@@ -1,4 +1,5 @@
-// RSS abuse is real! This is about that...
+// rss and atom into posts. a feed is whatever a stranger's server sends, so
+// every field is checked
 import { authorName, ANY_TAG_RE } from '../assets/src/feedRules.js'
 import { isoDate } from './utils.js'
 

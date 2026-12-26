@@ -59,9 +59,8 @@ export const getCandidates = async (db) => {
   }))
 }
 
-// Diffs against what's stored instead of wipe-and-rewrite: the daily cron
-// calls this, and rewriting 150 rows (plus the PK index) to change two of
-// them was ~600 writes for nothing. Same shape as saveMentions.
+// writes only what changed: rewriting 150 rows to change two was ~600
+// writes a day for nothing
 export const saveCandidates = async (db, list) => {
   const stored = new Map((await getCandidates(db)).map(c => [c.domain, c]))
   const row = c => [c.score, JSON.stringify(c.sources || []), c.firstSeen || null, c.probedAt || null, c.feedUrl || null, c.stats ? JSON.stringify(c.stats) : null, c.rejected || null]

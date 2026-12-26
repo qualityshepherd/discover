@@ -130,8 +130,7 @@ export const saveFeed = async (db, feed, { syncChildren = true } = {}) => {
   await db.batch(stmts)
 }
 
-// No separate index table in D1 — feeds table IS the index
-export const removeFromIndex = async (db, id) => {
+export const deletePlaylist = async (db, id) => {
   await db.batch([
     db.prepare('DELETE FROM feeds WHERE id = ?').bind(id),
     db.prepare('DELETE FROM feeds_fts WHERE feed_id = ?').bind(id)

@@ -73,11 +73,8 @@ const handleRandom = async (db, shape) => {
 }
 
 // GET /api/discover/new?limit=20&before=<cursor>
-// used to dump every post from every source in one response - 7.6MB, 2.3s,
-// that's what was actually behind the "stuck loading" complaints. paginated
-// now. cursor is (date, url) not an offset, so new posts landing mid-scroll
-// can't shift pages around, and url breaks ties when a cron batch drops a
-// bunch of posts with the same timestamp
+// the cursor is (date, url), not an offset: posts landing mid-scroll can't
+// shift pages, and url breaks ties within one cron batch
 export const handleNew = async (db, url, shape = ownerPost) => {
   const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
   const sources = await getNewestSourcePosts(db)

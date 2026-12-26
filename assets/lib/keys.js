@@ -26,17 +26,6 @@ export const toHex = str =>
     .map(b => b.toString(16).padStart(2, '0'))
     .join('')
 
-export const isValidToken = (token, domain) => {
-  if (typeof token !== 'string' || !token) return false
-  const sep = token.indexOf('_')
-  if (sep === -1) return false
-  const prefix = token.slice(0, sep)
-  const rand = token.slice(sep + 1)
-  return prefix === toHex(domain) &&
-    rand.length === 43 &&
-    /^[A-Za-z0-9_-]+$/.test(rand)
-}
-
 export const deriveKeypair = async (passphrase, domain) => {
   const salt = new TextEncoder().encode(toHex(domain))
   const keyMaterial = await crypto.subtle.importKey(
@@ -103,23 +92,9 @@ export const scorePassphrase = (phrase) => {
   }
 }
 
-const INVITE_TTL = 48 * 60 * 60 * 1000
-
-export const makeInvite = (domain) => ({
-  code: toHex(domain) + '_' + randomRand(),
-  expires: Date.now() + INVITE_TTL,
-  used: false
-})
-
-export const isInviteValid = (invite) =>
-  !!invite && !invite.used && invite.expires > Date.now()
-
 const SESSION_TTL = 7 * 24 * 60 * 60 * 1000
 
 export const makeSession = (ttl = SESSION_TTL) => ({
   token: randomRand(),
   expires: Date.now() + ttl
 })
-
-export const isSessionValid = (session) =>
-  !!session && session.expires > Date.now()

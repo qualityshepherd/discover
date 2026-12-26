@@ -1,23 +1,10 @@
 // ed25519 is the shiznit... I see you quantum. Let's see how this pans out first tho...
 
-import {
-  verifyChallenge, makeSession, isSessionValid,
-  isValidToken, scorePassphrase
-} from '../assets/lib/keys.js'
+import { verifyChallenge, makeSession, scorePassphrase } from '../assets/lib/keys.js'
 import { json, parseJsonBody } from './utils.js'
 import { getSession, createSession, getRateLimit, setRateLimit, deleteRateLimit } from './db-auth.js'
 
-export { scorePassphrase, isValidToken, makeSession, isSessionValid }
-
-export const timingSafeEqual = (a, b) => {
-  const te = new TextEncoder()
-  const ab = te.encode(a)
-  const bb = te.encode(b)
-  if (ab.length !== bb.length) return false
-  let diff = 0
-  for (let i = 0; i < ab.length; i++) diff |= ab[i] ^ bb[i]
-  return diff === 0
-}
+export { scorePassphrase, makeSession }
 
 export const isOwnerPubkey = (pubkey, env) =>
   !!(pubkey && env.OWNER && pubkey === env.OWNER.trim())

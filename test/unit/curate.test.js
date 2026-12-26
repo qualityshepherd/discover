@@ -268,19 +268,6 @@ test('buildCurateCandidates: a curated blog on a feed host is not a candidate fo
   t.ok(!(await getCandidates(db)).find(c => c.domain === 'mine.blog'))
 })
 
-test('buildCurateCandidates: legacy feed-url votes are dropped for blog domains', async t => {
-  const db = await seedDb({
-    candidates: [{ domain: 'quiet.com', feedUrl: 'https://quiet.com/feed', score: 2, sources: ['https://feeds.feedburner.com/one', 'two.blog'] }]
-  })
-  const freshData = new Map([
-    ['https://feeds.feedburner.com/one', { siteUrl: 'https://one.blog/', posts: [makePost(['https://quiet.com/a'])] }]
-  ])
-  await buildCurateCandidates(db, [...freshData.keys()], freshData, noProbe)
-  const entry = (await getCandidates(db)).find(c => c.domain === 'quiet.com')
-  t.is(entry.sources.sort().join(), 'one.blog,two.blog')
-  t.is(entry.score, 2)
-})
-
 test('findFeedLink: attribute order does not matter', t => {
   const base = 'https://site.com/'
   t.is(findFeedLink('<link rel="alternate" type="application/rss+xml" href="/feed.xml">', base), 'https://site.com/feed.xml')
@@ -366,16 +353,6 @@ test('buildCurateCandidates: a machine no is rechecked after 90 days, not before
   await buildCurateCandidates(db, [], twoVotes('teaser.com'), probe)
   t.is(probed.join(), 'teaser.com')
   t.is((await getCandidates(db))[0].rejected, null)
-})
-
-test('buildCurateCandidates: a row from before the checks gets read once', async t => {
-  const probed = []
-  const db = await seedDb({ candidates: [{ domain: 'old.com', score: 2, sources: ['a.com', 'b.com'], firstSeen: '2026-01-01T00:00:00.000Z', feedUrl: 'https://old.com/feed' }] })
-  await buildCurateCandidates(db, [], twoVotes('old.com'), async d => { probed.push(d); return feedOf(goodPosts()) })
-  const entry = (await getCandidates(db))[0]
-  t.is(probed.join(), 'old.com')
-  t.ok(entry.stats)
-  t.is(entry.firstSeen, '2026-01-01T00:00:00.000Z')
 })
 
 test('buildCurateCandidates: link-backs are counted against discover blogs', async t => {

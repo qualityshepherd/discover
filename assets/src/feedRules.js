@@ -51,10 +51,6 @@ const safeHref = (href, base) => {
 
 const IMAGE_EXT = /\.(jpe?g|png|gif|webp|svg)(\?|$)/i
 
-const stripRedditFooter = (str) => {
-  return str.replace(/\s*submitted by\s*<a[^>]*>[\s\S]*?(<\/span>\s*)+$/gi, '').trimEnd()
-}
-
 const linkifyImages = (str) => {
   str = str.replace(/<a href="(https?:\/\/[^"]+)"[^>]*>\s*https?:\/\/[^\s<]+\s*<\/a>/gi, (_, href) => {
     return IMAGE_EXT.test(href)
@@ -188,7 +184,7 @@ export const sanitizeContent = (str, base = null) => {
     last = m.index + m[0].length
   }
   out += html.slice(last).replace(/</g, '&lt;').replace(/>/g, '&gt;')
-  return linkifyImages(stripRedditFooter(out))
+  return linkifyImages(out)
 }
 
 // only bare text: tags, existing links and code pass through untouched
@@ -225,22 +221,9 @@ export const linkifyHashtags = (str) => {
     .join('')
 }
 
-export const linkifyMentions = (str, feedOrigin = null) => {
-  if (!str) return ''
-  return str.replace(/([=/"@]?)@([a-zA-Z0-9_]+)(?:@([a-zA-Z0-9._-]+\.[a-zA-Z]{2,}))?/g, (match, prefix, user, instance) => {
-    if (prefix) return match
-    if (instance) return `<a href="https://${instance}/@${user}" target="_blank" rel="noopener">${match}</a>`
-    if (!feedOrigin) return match
-    return `<a href="${feedOrigin}/@${user}" target="_blank" rel="noopener">${match}</a>`
-  })
-}
-
 export const processContent = (str, feedUrl = null, postUrl = null) => {
   if (!str) return ''
-  const origin = feedUrl
-    ? (() => { try { return new URL(feedUrl).origin } catch { return null } })()
-    : null
-  return linkifyMentions(linkifyHashtags(sanitizeContent(str, postUrl || feedUrl)), origin)
+  return linkifyHashtags(sanitizeContent(str, postUrl || feedUrl))
 }
 
 export const blurb = (html, maxLen = 420) => {

@@ -351,10 +351,9 @@ const loadRandom = async () => {
   cards.innerHTML = '<p class="muted">loading…</p>'
   document.getElementById('tag-cloud').innerHTML = ''
   const posts = await fetch('/api/discover/random', asReader()).then(r => r.json()).catch(() => [])
-  const withPlaylist = posts
-  cards.innerHTML = withPlaylist.length ? withPlaylist.map(feedsItemTemplate).join('') : '<p class="muted">no posts found.</p>'
-  if (withPlaylist.length) injectSourceRssButtons(cards)
-  setFeedContext(withPlaylist)
+  cards.innerHTML = posts.length ? posts.map(feedsItemTemplate).join('') : '<p class="muted">no posts found.</p>'
+  if (posts.length) injectSourceRssButtons(cards)
+  setFeedContext(posts)
   initModal()
 }
 

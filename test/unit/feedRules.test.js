@@ -1,5 +1,5 @@
 import { unit as test } from '../testpup.js'
-import { sanitizeContent, stripHtml, linkifyHashtags, linkifyMentions, processContent, blurb, extractFirstImage, authorName, sourceLabel } from '../../assets/src/feedRules.js'
+import { sanitizeContent, stripHtml, linkifyHashtags, processContent, blurb, extractFirstImage, authorName, sourceLabel } from '../../assets/src/feedRules.js'
 
 // stripHtml — titles only
 
@@ -220,49 +220,15 @@ test('linkifyHashtags: returns empty string for falsy', t => {
   t.is(linkifyHashtags(null), '')
 })
 
-// linkifyMentions
-
-test('linkifyMentions: linkifies fully qualified @user@instance', t => {
-  const result = linkifyMentions('hey @wightbred@mastodon.social')
-  t.ok(result.includes('href="https://mastodon.social/@wightbred"'))
-})
-
-test('linkifyMentions: linkifies bare @user with feed origin', t => {
-  const result = linkifyMentions('hey @wightbred', 'https://mastodon.social')
-  t.ok(result.includes('href="https://mastodon.social/@wightbred"'))
-})
-
-test('linkifyMentions: bare @user without origin stays as text', t => {
-  const result = linkifyMentions('hey @wightbred')
-  t.falsy(result.includes('<a'))
-  t.ok(result.includes('@wightbred'))
-})
-
-test('linkifyMentions: does not double-linkify already-linked mentions', t => {
-  const result = linkifyMentions('<a href="https://mastodon.social/@wightbred">@wightbred</a>')
-  t.is((result.match(/<a/g) || []).length, 1)
-})
-
-test('linkifyMentions: fully qualified uses correct instance not feed origin', t => {
-  const result = linkifyMentions('@wightbred@fosstodon.org', 'https://mastodon.social')
-  t.ok(result.includes('fosstodon.org'))
-  t.falsy(result.includes('mastodon.social'))
-})
-
-test('linkifyMentions: returns empty string for falsy', t => {
-  t.is(linkifyMentions(null), '')
-})
-
 // processContent — full pipeline
 
-test('processContent: sanitizes and linkifies hashtags and mentions', t => {
+test('processContent: sanitizes and linkifies hashtags', t => {
   const result = processContent(
     '<p>check out #fkr and @wightbred@mastodon.social</p>',
     'https://mastodon.social/user/brine/feed'
   )
   t.ok(result.includes('<p>'))
   t.ok(result.includes('/tag/fkr'))
-  t.ok(result.includes('mastodon.social/@wightbred'))
 })
 
 test('processContent: preserves links and structure', t => {

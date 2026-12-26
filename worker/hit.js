@@ -42,10 +42,6 @@ export async function identifyRssFeed (path, env) {
   const playlist = path.match(/^\/api\/discover\/([^/]+)\/rss$/)
   if (playlist) return playlistLabel(env, playlist[1])
 
-  if (path.startsWith('/assets/rss/') && path.endsWith('.xml')) {
-    return path.split('/').pop()
-  }
-
   return null
 }
 

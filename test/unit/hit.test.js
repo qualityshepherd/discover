@@ -14,11 +14,6 @@ test('shouldSkip: normal path is not skipped', t => { t.falsy(shouldSkip('/')) }
 test('shouldSkip: a query string does not make a page skippable', t => { t.falsy(shouldSkip('/?t=javascript')) })
 test('shouldSkip: extension check ignores query string', t => { t.ok(shouldSkip('/style.css?v=2')) })
 
-test('identifyRssFeed: generic assets/rss feed uses filename', async t => {
-  const feed = await identifyRssFeed('/assets/rss/weekly.xml', {})
-  t.is(feed, 'weekly.xml')
-})
-
 test('identifyRssFeed: non-feed path returns null', async t => {
   const feed = await identifyRssFeed('/posts/hello', {})
   t.is(feed, null)

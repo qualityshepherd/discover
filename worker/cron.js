@@ -15,7 +15,7 @@ export const checkDiscoverFeeds = async (env) => {
   if (!allFeeds?.length) return { processed: 0, skipped: 0 }
 
   const sourceMetas = await getStaleSourceMeta(db, { limit: BATCH_SIZE })
-  const due = sourceMetas.map(m => ({ url: m.url, image: m.image, latestPostUrl: m.latestPostUrl }))
+  const due = sourceMetas.map(m => ({ url: m.url, image: m.image }))
 
   const freshData = new Map()
   const now = Date.now()

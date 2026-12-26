@@ -4,7 +4,7 @@
 
 Authors don't sign up, don't federate, don't install anything. They just keep blogging like it's 2005 and a discover instance picks them up.
 
-Hand-picked playlists of RSS/Atom feeds, organized by vibe. Browse, read inline, export to your reader. Runs on Cloudflare Workers + D1.
+Hand-picked playlists of RSS/Atom feeds, organized by vibe. Browse, click through to each post on its own blog, or export to your reader. Runs on Cloudflare Workers + D1.
 
 Anyone can fork this, stand up their own instance, and curate their own playlists to _their_ taste. Your corner of the web for the low, low price of $0.
 
@@ -13,6 +13,7 @@ Anyone can fork this, stand up their own instance, and curate their own playlist
 - **New** — the front page: infinite scroll of the newest posts across every playlist
 - **Filters** — find blogs a la carte: filter by playlist or tag, full-text search (returns individual blogs, not playlists), export the current results (or everything) as OPML
 - **Random** — shuffled posts, same idea as New but randomized
+- **Reader**: the owner reads full posts inline; everyone else gets a title, a short blurb and a link to the post on its blog
 - **Playlists** — each has its own RSS feed and OPML download, so you can subscribe with your own reader instead of using the site
 - **Suggest a feed** — public submission form on `/about`; server-side validation rejects click-through and invalid feeds before they hit the queue
 - **Mentions moved to [Blogroll](https://blogroll.brine.dev)**, where your own blogroll decides whose links count

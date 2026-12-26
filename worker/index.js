@@ -47,12 +47,6 @@ const withSec = async (res) => {
   return new Response(r.body, { status: r.status, headers: h })
 }
 
-const PRIVATE = [
-  '/worker/', '/test/', '/node_modules/',
-  '/wrangler.toml', '/package.json', '/package-lock.json',
-  '/README.md', '/LICENSE'
-]
-
 // paths the server just hands the SPA shell to, no extra work. every route
 // discover.js's route() handles needs to be listed here too, or a refresh
 // 404s even though clicking there from inside the app works fine. bit us
@@ -144,11 +138,6 @@ async function route (req, env, ctx) {
   // Admin UI
   if (path === '/admin' || (path.startsWith('/admin/') && !path.includes('.'))) {
     return withSec(env.ASSETS.fetch(new Request(new URL('/admin/index.html', req.url))))
-  }
-
-  // Block private paths
-  if (PRIVATE.some(p => path === p || path.startsWith(p))) {
-    return new Response('Not found', { status: 404 })
   }
 
   // Unknown page routes → 404

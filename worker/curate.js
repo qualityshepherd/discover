@@ -107,9 +107,8 @@ const REJECT_RETRY_MS = 90 * 86400000
 const quietFirst = (a, b) => (a.score - b.score) || String(b.firstSeen || '').localeCompare(String(a.firstSeen || ''))
 
 // a vote is a blog, not a feed - one blog curated twice (posts + podcast)
-// is still one person vouching. votes are stored as blog domains; older
-// rows hold feed urls, so both spellings land on the same key
-const voters = sources => new Set(sources.map(s => bareHost(s) || s)).size
+// is still one person vouching, so votes are blog domains
+const voters = sources => new Set(sources).size
 
 // site.sebasmonia.com is curated, so sebasmonia.com is the same person.
 // walks the candidate's parents and checks its children, both ways
@@ -186,10 +185,8 @@ export const buildCurateCandidates = async (db, sourceUrls, freshData, _probe = 
   for (const entry of candidates) {
     const srcs = domainSources.get(entry.domain)
     if (srcs) {
-      // votes add up across scans. old rows stored feed urls, which
-      // double-counted feedburner blogs - the rescan re-finds them by domain
-      const kept = entry.sources.filter(s => !s.includes('://'))
-      entry.sources = [...new Set([...kept, ...srcs])]
+      // votes add up across scans
+      entry.sources = [...new Set([...entry.sources, ...srcs])]
       entry.score = voters(entry.sources)
     }
   }
@@ -197,12 +194,11 @@ export const buildCurateCandidates = async (db, sourceUrls, freshData, _probe = 
   const now = new Date(nowMs).toISOString()
   const age = c => nowMs - Date.parse(c.probedAt || 0)
   // failed probes are remembered (no feed) so the queue keeps moving, and
-  // retried after a month; machine no's after three. a row with a feed but
-  // no stats predates the checks and gets read again
+  // retried after a month; machine no's after three
   const live = candidates.filter(c => {
     if (!c.feedUrl) return age(c) < PROBE_RETRY_MS
     if (c.rejected) return age(c) < REJECT_RETRY_MS
-    return !!c.stats
+    return true
   })
   const tried = new Set(live.map(c => c.domain))
   const newToProbe = scored.filter(({ domain }) => !tried.has(domain)).slice(0, probes)

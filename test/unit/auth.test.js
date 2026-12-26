@@ -2,14 +2,11 @@ import { unit as test } from '../testpup.js'
 import {
   isOwnerPubkey,
   isRateLimited,
-  incrementAttempt,
-  timingSafeEqual
+  incrementAttempt
 } from '../../worker/auth.js'
 import {
   scorePassphrase,
-  isSessionValid,
-  makeSession,
-  isValidToken
+  makeSession
 } from '../../assets/lib/keys.js'
 
 // isOwnerPubkey
@@ -33,23 +30,6 @@ test('isOwnerPubkey: missing pubkey returns false', t => {
 test('isOwnerPubkey: missing env.OWNER returns false', t => {
   t.falsy(isOwnerPubkey('abc123', {}))
   t.falsy(isOwnerPubkey('abc123', { OWNER: '' }))
-})
-
-// timingSafeEqual
-test('timingSafeEqual: equal strings return true', t => {
-  t.ok(timingSafeEqual('hello', 'hello'))
-})
-
-test('timingSafeEqual: different strings return false', t => {
-  t.falsy(timingSafeEqual('hello', 'world'))
-})
-
-test('timingSafeEqual: different lengths return false', t => {
-  t.falsy(timingSafeEqual('abc', 'abcd'))
-})
-
-test('timingSafeEqual: empty strings return true', t => {
-  t.ok(timingSafeEqual('', ''))
 })
 
 // isRateLimited
@@ -117,19 +97,6 @@ test('scorePassphrase: returns flavor string', t => {
   t.ok(typeof scorePassphrase('test').flavor === 'string')
 })
 
-// isSessionValid (from keys.js)
-test('isSessionValid: valid future session returns true', t => {
-  t.ok(isSessionValid({ token: 'abc', expires: Date.now() + 10000 }))
-})
-
-test('isSessionValid: expired session returns false', t => {
-  t.falsy(isSessionValid({ token: 'abc', expires: Date.now() - 1 }))
-})
-
-test('isSessionValid: null session returns false', t => {
-  t.falsy(isSessionValid(null))
-})
-
 // makeSession (from keys.js)
 test('makeSession: returns token and expires', t => {
   const s = makeSession()
@@ -141,17 +108,4 @@ test('makeSession: default TTL is ~7 days', t => {
   const s = makeSession()
   const sevenDays = 7 * 24 * 60 * 60 * 1000
   t.ok(s.expires > Date.now() + sevenDays - 5000)
-})
-
-// isValidToken (from keys.js)
-test('isValidToken: null returns false', t => {
-  t.falsy(isValidToken(null, 'feedi.brine.dev'))
-})
-
-test('isValidToken: empty string returns false', t => {
-  t.falsy(isValidToken('', 'feedi.brine.dev'))
-})
-
-test('isValidToken: no underscore separator returns false', t => {
-  t.falsy(isValidToken('notavalidtoken', 'feedi.brine.dev'))
 })

@@ -198,14 +198,10 @@ test('sanitizeContent: returns empty string for falsy', t => {
 
 // linkifyHashtags
 
-test('linkifyHashtags: linkifies bare hashtag with feed origin', t => {
-  const result = linkifyHashtags('hello #fkr world', 'https://mastodon.social')
-  t.ok(result.includes('href="https://mastodon.social/tags/fkr"'))
-})
-
-test('linkifyHashtags: linkifies bare hashtag without origin to local tag', t => {
-  const result = linkifyHashtags('hello #fkr world')
-  t.ok(result.includes('href="/tag?t=fkr"'))
+// a blog's own tag pages live at different paths on every platform, so a
+// hashtag opens Discover's tag page
+test('linkifyHashtags: a hashtag links to Discover\'s tag page', t => {
+  t.ok(linkifyHashtags('hello #FKR world').includes('<a href="/tag/fkr">#FKR</a>'))
 })
 
 test('linkifyHashtags: does not double-linkify already-linked hashtags', t => {
@@ -214,10 +210,10 @@ test('linkifyHashtags: does not double-linkify already-linked hashtags', t => {
 })
 
 test('linkifyHashtags: handles multiple hashtags', t => {
-  const result = linkifyHashtags('#fkr #osr #ttrpg', 'https://mastodon.social')
-  t.ok(result.includes('/tags/fkr'))
-  t.ok(result.includes('/tags/osr'))
-  t.ok(result.includes('/tags/ttrpg'))
+  const result = linkifyHashtags('#fkr #osr #ttrpg')
+  t.ok(result.includes('/tag/fkr'))
+  t.ok(result.includes('/tag/osr'))
+  t.ok(result.includes('/tag/ttrpg'))
 })
 
 test('linkifyHashtags: returns empty string for falsy', t => {
@@ -265,7 +261,7 @@ test('processContent: sanitizes and linkifies hashtags and mentions', t => {
     'https://mastodon.social/user/brine/feed'
   )
   t.ok(result.includes('<p>'))
-  t.ok(result.includes('/tags/fkr'))
+  t.ok(result.includes('/tag/fkr'))
   t.ok(result.includes('mastodon.social/@wightbred'))
 })
 
@@ -275,13 +271,13 @@ test('processContent: preserves links and structure', t => {
     'https://mastodon.social/feed'
   )
   t.ok(result.includes('href="https://example.com"'))
-  t.ok(result.includes('/tags/fkr'))
+  t.ok(result.includes('/tag/fkr'))
   t.ok(result.includes('<p>'))
 })
 
 test('processContent: handles null feed url', t => {
   const result = processContent('<p>hello #fkr</p>', null)
-  t.ok(result.includes('/tag?t=fkr'))
+  t.ok(result.includes('/tag/fkr'))
 })
 
 test('processContent: returns empty string for falsy', t => {
@@ -366,8 +362,8 @@ test('processContent: site tag links survive, both of them', t => {
 })
 
 test('linkifyHashtags: hashtag at the start of a paragraph', t => {
-  const result = linkifyHashtags('<p>#fkr rules</p>', 'https://mastodon.social')
-  t.ok(result.includes('href="https://mastodon.social/tags/fkr"'))
+  const result = linkifyHashtags('<p>#fkr rules</p>')
+  t.ok(result.includes('href="/tag/fkr"'))
 })
 
 test('linkifyHashtags: leaves code, entities and numbers alone', t => {

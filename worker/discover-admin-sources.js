@@ -199,7 +199,7 @@ export const handleSourceEdit = async (req, db, domain) => {
 
   await Promise.all([
     ...affected.map(f => saveFeed(db, f)),
-    oldUrl !== newUrl ? deleteSourceData(db, oldUrl) : Promise.resolve()
+    ...(oldUrl !== newUrl ? [deleteSourceData(db, oldUrl), deletePostTags(db, oldUrl)] : [])
   ])
   return json({ ok: true, affected: affected.length })
 }

@@ -233,8 +233,6 @@ const openDrawer = async (id) => {
   feedEl.innerHTML = posts.map(feedsItemTemplate).join('')
   injectSourceRssButtons(feedEl)
   initModal()
-
-  feedEl.addEventListener('click', onFeedClick)
 }
 
 // full playlist view (direct URL navigation only)
@@ -295,7 +293,6 @@ const loadNew = async () => {
   const cards = document.getElementById('discover-cards')
   document.getElementById('tag-cloud').innerHTML = ''
   cards.innerHTML = '<p class="muted">loading…</p>'
-  await ensureTags()
 
   let loadedPosts = []
   let cursor = null
@@ -353,7 +350,6 @@ const loadRandom = async () => {
   const cards = document.getElementById('discover-cards')
   cards.innerHTML = '<p class="muted">loading…</p>'
   document.getElementById('tag-cloud').innerHTML = ''
-  await ensureTags()
   const posts = await fetch('/api/discover/random', asReader()).then(r => r.json()).catch(() => [])
   const withPlaylist = posts
   cards.innerHTML = withPlaylist.length ? withPlaylist.map(feedsItemTemplate).join('') : '<p class="muted">no posts found.</p>'

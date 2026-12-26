@@ -213,16 +213,13 @@ export const sourceLabel = (author, feedTitle) => {
   return `${name} · ${feedTitle}`
 }
 
-export const linkifyHashtags = (str, feedOrigin = null) => {
+export const linkifyHashtags = (str) => {
   if (!str) return ''
   return str.split(SKIP_HASHTAGS)
     .map((part, i) => i % 3 === 0
       ? (part || '').replace(/([="/@#&a-zA-Z0-9]?)#([a-zA-Z0-9_]+)/g, (match, prefix, tag) => {
           if (prefix || !/[a-z]/i.test(tag)) return match
-          const url = feedOrigin
-            ? `${feedOrigin}/tags/${tag}`
-            : `/tag?t=${encodeURIComponent(tag.toLowerCase())}`
-          return `<a href="${url}" target="_blank" rel="noopener">#${tag}</a>`
+          return `<a href="/tag/${tag.toLowerCase()}">#${tag}</a>`
         })
       : i % 3 === 1 ? part : '')
     .join('')
@@ -243,7 +240,7 @@ export const processContent = (str, feedUrl = null, postUrl = null) => {
   const origin = feedUrl
     ? (() => { try { return new URL(feedUrl).origin } catch { return null } })()
     : null
-  return linkifyMentions(linkifyHashtags(sanitizeContent(str, postUrl || feedUrl), origin), origin)
+  return linkifyMentions(linkifyHashtags(sanitizeContent(str, postUrl || feedUrl)), origin)
 }
 
 export const blurb = (html, maxLen = 420) => {

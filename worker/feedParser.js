@@ -6,9 +6,9 @@ import { isoDate } from './utils.js'
 export const safeUrl = (url) => {
   if (!url) return ''
   try {
-    const u = new URL(url)
-    if (u.protocol !== 'http:' && u.protocol !== 'https:') return ''
-    return url.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+    const parsed = new URL(url)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return ''
+    return url.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]))
   } catch { return '' }
 }
 
@@ -45,8 +45,8 @@ export const extractAttr = (xml, tag, attr) => {
 export const extractCategories = (xml) => {
   const cats = []
   for (const [, term] of xml.matchAll(/<category[^>]+term=["']([^"']+)["'][^>]*\/?>/gi)) cats.push(term)
-  for (const m of xml.matchAll(/<category[^>]*>([^<]+)<\/category>/gi)) {
-    if (!m[0].includes('term=')) cats.push(m[1].trim())
+  for (const match of xml.matchAll(/<category[^>]*>([^<]+)<\/category>/gi)) {
+    if (!match[0].includes('term=')) cats.push(match[1].trim())
   }
   return cats
 }
@@ -62,19 +62,19 @@ export const normalizeTag = (raw) => raw.toLowerCase().replace(/[^a-z0-9]/g, '')
 
 export const extractPostTags = (categoryXml, content) => {
   const tags = new Set()
-  for (const c of extractCategories(categoryXml)) {
+  for (const category of extractCategories(categoryXml)) {
     // blosxom-style path categories (/movies/commentary/horror) tag by the last part
-    const raw = c.trim()
-    const n = normalizeTag(raw.startsWith('/') ? raw.split('/').filter(Boolean).pop() || '' : raw)
-    if (n.length >= 2 && !HEX_COLOR.test(n) && !HEX_ENTITY.test(n) && !FOOTNOTE.test(n)) tags.add(n)
+    const raw = category.trim()
+    const tag = normalizeTag(raw.startsWith('/') ? raw.split('/').filter(Boolean).pop() || '' : raw)
+    if (tag.length >= 2 && !HEX_COLOR.test(tag) && !HEX_ENTITY.test(tag) && !FOOTNOTE.test(tag)) tags.add(tag)
   }
   if (content) {
     // escaped feeds (&lt;a href=&quot;#conclusion&quot;&gt;) keep their markup
     // past the tag strip, and every heading anchor became a hashtag
     const text = decodeEntities(content).replace(ANY_TAG_RE, ' ')
-    for (const [, t] of text.matchAll(CONTENT_TAG_RE)) {
-      const n = normalizeTag(t)
-      if (n.length >= 2 && !HEX_COLOR.test(n) && !HEX_ENTITY.test(n) && !FOOTNOTE.test(n)) tags.add(n)
+    for (const [, found] of text.matchAll(CONTENT_TAG_RE)) {
+      const tag = normalizeTag(found)
+      if (tag.length >= 2 && !HEX_COLOR.test(tag) && !HEX_ENTITY.test(tag) && !FOOTNOTE.test(tag)) tags.add(tag)
     }
   }
   return [...tags].slice(0, 5)
@@ -140,7 +140,7 @@ const parseRssItem = (itemXml, feedMeta, isPodcast = false) => {
 const linkAttr = (tag, name) => tag.match(new RegExp(`\\s${name}=["']([^"']*)["']`, 'i'))?.[1]
 const atomPostUrl = (entryXml) => {
   const links = entryXml.match(/<link\b[^>]*>/gi) || []
-  const post = links.find(l => (linkAttr(l, 'rel') || 'alternate') === 'alternate')
+  const post = links.find(link => (linkAttr(link, 'rel') || 'alternate') === 'alternate')
   return decodeEntities(linkAttr(post || links[0] || '', 'href') || '')
 }
 
@@ -190,6 +190,6 @@ export const parseFeed = (xml, feedConfig) => {
   const feedMeta = { title: parseFeedTitle(xml, feedConfig.url), url: feedConfig.url, image: feedImage(xml, feedConfig.url) }
   const isPodcast = xml.includes('xmlns:itunes')
   return isAtom(xml)
-    ? splitEntries(xml).map(e => parseAtomEntry(e, feedMeta))
+    ? splitEntries(xml).map(entry => parseAtomEntry(entry, feedMeta))
     : splitItems(xml).map(i => parseRssItem(i, feedMeta, isPodcast))
 }

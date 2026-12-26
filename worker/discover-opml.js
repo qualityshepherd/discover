@@ -11,7 +11,7 @@ export const handleOpml = async (db, id, reqUrl) => {
   let entry
   if (id === 'all') {
     const feeds = await getFeeds(db) || []
-    entry = { title: 'discover', sources: [...new Set(feeds.flatMap(f => f.sources || []))] }
+    entry = { title: 'discover', sources: [...new Set(feeds.flatMap(feed => feed.sources || []))] }
   } else {
     entry = await getFeed(db, id)
     if (entry?.slug && entry.slug !== id) return Response.redirect(new URL(`/api/discover/${entry.slug}/opml`, reqUrl), 301)
@@ -35,18 +35,18 @@ export const handlePlaylistRss = async (db, id, reqUrl) => {
   const sourceDatas = await Promise.all((entry.sources || []).map(url => getSourceData(db, url)))
   const posts = sourceDatas
     .filter(Boolean)
-    .flatMap(s => s.posts || [])
+    .flatMap(source => source.posts || [])
     .sort((a, b) => new Date(b.date) - new Date(a.date))
 
   const base = new URL(reqUrl).origin
-  const items = posts.map(p => `
+  const items = posts.map(post => `
     <item>
-      <title>${xmlAttr(p.title)}</title>
-      <link>${xmlAttr(p.url)}</link>
-      <guid>${xmlAttr(p.url)}</guid>
-      ${p.date ? `<pubDate>${new Date(p.date).toUTCString()}</pubDate>` : ''}
-      ${p.author || p.feed?.title ? `<author>${xmlAttr(p.author || p.feed?.title)}</author>` : ''}
-      ${p.feed?.title ? `<source url="${xmlAttr(p.feed.url)}">${xmlAttr(p.feed.title)}</source>` : ''}
+      <title>${xmlAttr(post.title)}</title>
+      <link>${xmlAttr(post.url)}</link>
+      <guid>${xmlAttr(post.url)}</guid>
+      ${post.date ? `<pubDate>${new Date(post.date).toUTCString()}</pubDate>` : ''}
+      ${post.author || post.feed?.title ? `<author>${xmlAttr(post.author || post.feed?.title)}</author>` : ''}
+      ${post.feed?.title ? `<source url="${xmlAttr(post.feed.url)}">${xmlAttr(post.feed.title)}</source>` : ''}
     </item>`).join('')
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>

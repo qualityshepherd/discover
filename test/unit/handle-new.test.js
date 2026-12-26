@@ -4,9 +4,9 @@ import { saveSourceData } from '../../worker/db-sources.js'
 import { handleNew } from '../../worker/discover.js'
 
 const iso = (daysAgo, hhmmss = '00:00:00') => {
-  const d = new Date()
-  d.setUTCDate(d.getUTCDate() - daysAgo)
-  return d.toISOString().slice(0, 10) + `T${hhmmss}Z`
+  const date = new Date()
+  date.setUTCDate(date.getUTCDate() - daysAgo)
+  return date.toISOString().slice(0, 10) + `T${hhmmss}Z`
 }
 
 // same as iso() but spaced a second apart instead of a day apart, for
@@ -113,7 +113,7 @@ test('handleNew: posts sharing the exact same date (cron batch) are not skipped 
 
   const res2 = await handleNew(db, new URL(req(`?limit=2&before=${encodeURIComponent(body.nextCursor)}`).url))
   const body2 = await res2.json()
-  const allUrls = [...body.posts, ...body2.posts].map(p => p.url).sort()
+  const allUrls = [...body.posts, ...body2.posts].map(post => post.url).sort()
   t.deepEqual(allUrls, ['https://a.com/1', 'https://a.com/2', 'https://a.com/3'])
 })
 

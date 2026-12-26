@@ -27,9 +27,9 @@ const SKIP_EXTENSIONS = [
 ]
 
 export const shouldSkip = (path) => {
-  if (SKIP_PATHS.some(p => path.startsWith(p))) return true
+  if (SKIP_PATHS.some(prefix => path.startsWith(prefix))) return true
   const lower = path.toLowerCase().split('?')[0]
-  return SKIP_EXTENSIONS.some(e => lower.endsWith(e))
+  return SKIP_EXTENSIONS.some(extension => lower.endsWith(extension))
 }
 
 // Returns a feed identifier string if the path is one of discover's RSS

@@ -196,14 +196,14 @@ test('parseFeed: blogger atom - single-quoted xmlns, entries with attributes', t
     '<entry gd:etag=\'W/"abc"\'><title>One</title><link rel=\'alternate\' href=\'https://righto.test/1\'/><published>2026-11-01T00:00:00Z</published><content type=\'html\'>hi</content></entry>',
     '<entry gd:etag=\'W/"def"\'><title>Two</title><link rel=\'alternate\' href=\'https://righto.test/2\'/><published>2026-10-01T00:00:00Z</published><content type=\'html\'>yo</content></entry></feed>'
   ].join('')
-  t.deepEqual(parseFeed(xml, { url: 'https://righto.test/feed' }).map(p => p.title), ['One', 'Two'])
+  t.deepEqual(parseFeed(xml, { url: 'https://righto.test/feed' }).map(post => post.title), ['One', 'Two'])
 })
 
 test('parseFeed: atom entry with xml:lang, rss item with rdf:about', t => {
   const atom = '<feed xmlns="http://www.w3.org/2005/Atom"><entry xml:lang="en"><title>Ploum</title><link rel="alternate" href="https://p.test/1"/></entry></feed>'
-  t.deepEqual(parseFeed(atom, { url: 'https://p.test/atom.xml' }).map(p => p.title), ['Ploum'])
+  t.deepEqual(parseFeed(atom, { url: 'https://p.test/atom.xml' }).map(post => post.title), ['Ploum'])
   const rss = '<rss><channel><item rdf:about="https://r.test/1"><title>Rdf</title><link>https://r.test/1</link></item><items><x/></items></channel></rss>'
-  t.deepEqual(parseFeed(rss, { url: 'https://r.test/rss' }).map(p => p.title), ['Rdf'])
+  t.deepEqual(parseFeed(rss, { url: 'https://r.test/rss' }).map(post => post.title), ['Rdf'])
 })
 
 test('FeedParser: path-style categories tag by their last part; slashes mid-name stay whole', t => {

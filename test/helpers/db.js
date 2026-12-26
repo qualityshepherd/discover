@@ -7,13 +7,13 @@ import { DatabaseSync } from 'node:sqlite'
 
 export const makeDb = () => {
   const sqlite = new DatabaseSync(':memory:')
-  for (const f of readdirSync('migrations').filter(n => n.endsWith('.sql')).sort()) {
-    sqlite.exec(readFileSync(`migrations/${f}`, 'utf8'))
+  for (const file of readdirSync('migrations').filter(name => name.endsWith('.sql')).sort()) {
+    sqlite.exec(readFileSync(`migrations/${file}`, 'utf8'))
   }
   const db = { sqlite, changes: 0, queries: 0 }
   const wrap = (stmt, params) => ({
-    bind: (...p) => wrap(stmt, p),
-    _run: () => { const r = stmt.run(...params); db.changes += Number(r.changes); return r },
+    bind: (...values) => wrap(stmt, values),
+    _run: () => { const result = stmt.run(...params); db.changes += Number(result.changes); return result },
     run: async function () { db.queries++; return { meta: { changes: this._run().changes } } },
     all: async () => { db.queries++; return { results: stmt.all(...params) } },
     first: async () => { db.queries++; return stmt.get(...params) ?? null }
@@ -22,9 +22,9 @@ export const makeDb = () => {
   db.batch = async (stmts) => {
     db.queries++
     sqlite.exec('BEGIN')
-    try { for (const s of stmts) s._run(); sqlite.exec('COMMIT') } catch (e) { sqlite.exec('ROLLBACK'); throw e }
+    try { for (const statement of stmts) statement._run(); sqlite.exec('COMMIT') } catch (error) { sqlite.exec('ROLLBACK'); throw error }
   }
   return db
 }
 
-export const rows = (db, sql, ...p) => db.sqlite.prepare(sql).all(...p)
+export const rows = (db, sql, ...values) => db.sqlite.prepare(sql).all(...values)

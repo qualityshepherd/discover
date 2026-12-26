@@ -85,7 +85,7 @@ export const computeFrequency = (posts) => {
   if (!posts?.length) return null
   const now = Date.now()
   const cutoff90 = now - 90 * 24 * 60 * 60 * 1000
-  const recent = posts.filter(p => p.date && new Date(p.date).getTime() > cutoff90)
+  const recent = posts.filter(post => post.date && new Date(post.date).getTime() > cutoff90)
   if (!recent.length) return 'inactive'
   if (recent.length >= 20) return 'daily'
   if (recent.length >= 8) return 'weekly'
@@ -100,7 +100,7 @@ export const findImage = posts => (posts || []).map(post => extractFirstImage(po
 const byNewest = (a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0)
 
 // what we keep of a post, newest 20 - the parser's extras (enclosures etc) stay behind
-export const trimPosts = posts => [...posts].sort(byNewest).slice(0, 20).map(p => ({ title: p.title, url: p.url, date: p.date, author: p.author, feed: p.feed, content: p.content, tags: p.tags }))
+export const trimPosts = posts => [...posts].sort(byNewest).slice(0, 20).map(post => ({ title: post.title, url: post.url, date: post.date, author: post.author, feed: post.feed, content: post.content, tags: post.tags }))
 
 // one fetch of one blog, saved - the cron's and the admin's. a failed fetch
 // only records the failure: what's stored stays till a good fetch replaces it
@@ -127,9 +127,9 @@ export const fetchAndSaveSource = async (db, url, domain) => {
 // keepOnEmpty: true in cron (transient fetch failures shouldn't wipe existing posts)
 export const applySourceDatas = (feed, sourceDatas, { keepOnEmpty = false } = {}) => {
   const valid = sourceDatas.filter(Boolean)
-  const allPosts = valid.flatMap(s => s.posts || []).sort((a, b) => new Date(b.date) - new Date(a.date))
-  const freshPosts = valid.map(s => s.posts?.[0]).filter(Boolean).sort((a, b) => new Date(b.date) - new Date(a.date))
+  const allPosts = valid.flatMap(source => source.posts || []).sort((a, b) => new Date(b.date) - new Date(a.date))
+  const freshPosts = valid.map(source => source.posts?.[0]).filter(Boolean).sort((a, b) => new Date(b.date) - new Date(a.date))
   feed.previewPosts = keepOnEmpty && !freshPosts.length ? (feed.previewPosts || []) : freshPosts
-  feed.coverImage = valid.map(s => s.image).find(Boolean) || feed.coverImage || null
+  feed.coverImage = valid.map(source => source.image).find(Boolean) || feed.coverImage || null
   feed.updateFrequency = computeFrequency(allPosts) ?? feed.updateFrequency ?? null
 }

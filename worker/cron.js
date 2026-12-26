@@ -24,14 +24,14 @@ export const checkDiscoverFeeds = async (env) => {
 
   // Recompute feeds that had sources updated OR have never been populated
   const updatedUrls = new Set(due)
-  const needsUpdate = allFeeds.filter(f =>
-    !f.previewPosts?.length ||
-    (f.sources || []).some(s => updatedUrls.has(s))
+  const needsUpdate = allFeeds.filter(feed =>
+    !feed.previewPosts?.length ||
+    (feed.sources || []).some(url => updatedUrls.has(url))
   )
 
   // Bulk-fetch all source URLs needed for feed recomputation that aren't already in freshData
   const missingUrls = [...new Set(
-    needsUpdate.flatMap(f => (f.sources || []).filter(u => !freshData.has(u)))
+    needsUpdate.flatMap(feed => (feed.sources || []).filter(url => !freshData.has(url)))
   )]
   const bulkFetched = await getSourceDataBulk(db, missingUrls)
   const getSource = (url) => freshData.has(url) ? freshData.get(url) : bulkFetched.get(url) || null
@@ -45,7 +45,7 @@ export const checkDiscoverFeeds = async (env) => {
     changedFeeds.push(feed)
   }
   // The cron only changes preview posts, cover image and frequency, so leave feed_sources and the FTS index alone
-  if (changedFeeds.length) await Promise.all(changedFeeds.map(f => saveFeed(db, f, { syncChildren: false })))
+  if (changedFeeds.length) await Promise.all(changedFeeds.map(feed => saveFeed(db, feed, { syncChildren: false })))
 
   const allSourceUrls = await getAllSourceUrls(db)
   await maybeBuildCurateCandidates(db, allSourceUrls, freshData, env.DOMAIN_NAME).catch(err => console.error('buildCurateCandidates failed:', err))

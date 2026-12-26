@@ -38,10 +38,10 @@ export const htmlRes = (body, status = 200) =>
   new Response(body, { status, headers: { 'Content-Type': 'text/html;charset=utf-8', ...SEC_HEADERS } })
 
 const withSec = async (res) => {
-  const r = await res
-  const h = new Headers(r.headers)
-  for (const [k, v] of Object.entries(SEC_HEADERS)) h.set(k, v)
-  return new Response(r.body, { status: r.status, headers: h })
+  const response = await res
+  const headers = new Headers(response.headers)
+  for (const [name, value] of Object.entries(SEC_HEADERS)) headers.set(name, value)
+  return new Response(response.body, { status: response.status, headers })
 }
 
 // routes the page draws itself: each needs a line here, or a refresh 404s.
@@ -88,7 +88,7 @@ async function route (req, env, ctx) {
   if (path === '/sitemap.xml') {
     const rows = await env.DISCOVER_DB.prepare('SELECT id, slug FROM feeds').all()
     const base = `https://${env.DOMAIN_NAME}`
-    const locs = rows.results.map(r => `  <url><loc>${base}/discover/${r.slug || r.id}</loc></url>`).join('\n')
+    const locs = rows.results.map(row => `  <url><loc>${base}/discover/${row.slug || row.id}</loc></url>`).join('\n')
     const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${base}/</loc></url>\n  <url><loc>${base}/about</loc></url>\n${locs}\n</urlset>`
     return new Response(xml, { headers: { 'Content-Type': 'application/xml;charset=utf-8' } })
   }
@@ -136,7 +136,7 @@ async function route (req, env, ctx) {
 
   // Unknown page routes → 404
   if (!path.includes('.')) {
-    const body = await env.ASSETS.fetch(new Request(new URL('/404.html', req.url))).then(r => r.text()).catch(() => 'Not found')
+    const body = await env.ASSETS.fetch(new Request(new URL('/404.html', req.url))).then(response => response.text()).catch(() => 'Not found')
     return htmlRes(body, 404)
   }
 

@@ -24,7 +24,7 @@ test('savePostTags: removed tags are deleted, new ones added, others untouched',
   db.changes = 0
   await savePostTags(db, 'https://a.test/feed', posts([['https://a.test/1', ['x', 'z'], '2026-10-01']]))
   t.is(db.changes, 2) // delete y + insert z, x untouched
-  t.deepEqual(rows(db, 'SELECT tag FROM post_tags ORDER BY tag').map(r => r.tag), ['x', 'z'])
+  t.deepEqual(rows(db, 'SELECT tag FROM post_tags ORDER BY tag').map(row => row.tag), ['x', 'z'])
 })
 
 test('savePostTags: a post that vanishes from the feed loses its tags; other sources are untouched', async t => {
@@ -32,7 +32,7 @@ test('savePostTags: a post that vanishes from the feed loses its tags; other sou
   await savePostTags(db, 'https://b.test/feed', posts([['https://b.test/1', ['keep'], '2026-10-01']]))
   await savePostTags(db, 'https://a.test/feed', posts([['https://a.test/1', ['x'], '2026-10-01']]))
   await savePostTags(db, 'https://a.test/feed', [])
-  t.deepEqual(rows(db, 'SELECT source_url FROM post_tags').map(r => r.source_url), ['https://b.test/feed'])
+  t.deepEqual(rows(db, 'SELECT source_url FROM post_tags').map(row => row.source_url), ['https://b.test/feed'])
 })
 
 const feed = (extra = {}) => ({
@@ -71,8 +71,8 @@ test('saveCandidates: stats and the reject reason survive the round trip, a re-s
   ]
   await saveCandidates(db, list)
   const got = await getCandidates(db)
-  t.deepEqual(got.find(c => c.domain === 'good.blog').stats.linksBack, ['a.com'])
-  t.is(got.find(c => c.domain === 'teaser.com').rejected, 'truncated')
+  t.deepEqual(got.find(candidate => candidate.domain === 'good.blog').stats.linksBack, ['a.com'])
+  t.is(got.find(candidate => candidate.domain === 'teaser.com').rejected, 'truncated')
 
   db.changes = 0
   await saveCandidates(db, got)
@@ -83,6 +83,6 @@ test('savePending: stats ride along on a pending row', async t => {
   const db = makeDb()
   await savePending(db, [{ url: 'https://x.blog/feed', title: 'x', stats: { posts: 3, fullText: true } }, { url: 'https://y.blog/feed', title: 'y' }])
   const got = await getPending(db)
-  t.is(got.find(p => p.url === 'https://x.blog/feed').stats.fullText, true)
-  t.is(got.find(p => p.url === 'https://y.blog/feed').stats, null)
+  t.is(got.find(waiting => waiting.url === 'https://x.blog/feed').stats.fullText, true)
+  t.is(got.find(waiting => waiting.url === 'https://y.blog/feed').stats, null)
 })

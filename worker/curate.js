@@ -84,8 +84,8 @@ export const probeFeedUrl = async (site, myDomain, seen = {}) => {
       if (declared && await isFeed(declared)) return declared
     }
   } catch {}
-  for (const p of ['/feed', '/rss', '/atom.xml', '/feed.xml', '/rss.xml', '/index.xml']) {
-    if (await isFeed(`${site}${p}`)) return `${site}${p}`
+  for (const path of ['/feed', '/rss', '/atom.xml', '/feed.xml', '/rss.xml', '/index.xml']) {
+    if (await isFeed(`${site}${path}`)) return `${site}${path}`
   }
   return null
 }
@@ -95,8 +95,8 @@ const probeCandidate = async (site, myDomain) => {
   const seen = {}
   const feedUrl = await probeFeedUrl(site, myDomain, seen)
   if (!feedUrl) return null
-  const r = await fetchSource(feedUrl, myDomain)
-  return { feedUrl, posts: r.posts || [], siteUrl: r.siteUrl || null, language: r.language || null, generator: r.generator || null, consent: consentSignals(seen.html) }
+  const result = await fetchSource(feedUrl, myDomain)
+  return { feedUrl, posts: result.posts || [], siteUrl: result.siteUrl || null, language: result.language || null, generator: result.generator || null, consent: consentSignals(seen.html) }
 }
 
 const PROBE_RETRY_MS = 30 * 86400000
@@ -116,15 +116,15 @@ const voters = sources => new Set(sources).size
 // walks the candidate's parents and checks its children, both ways
 export const sameSite = (known) => {
   const parents = new Set()
-  for (const k of known) {
-    const p = k.split('.')
-    for (let i = 1; i < p.length - 1; i++) parents.add(p.slice(i).join('.'))
+  for (const host of known) {
+    const labels = host.split('.')
+    for (let i = 1; i < labels.length - 1; i++) parents.add(labels.slice(i).join('.'))
   }
   return domain => {
     if (!domain) return false
     if (known.has(domain) || parents.has(domain)) return true
-    const p = domain.split('.')
-    for (let i = 1; i < p.length - 1; i++) if (known.has(p.slice(i).join('.'))) return true
+    const labels = domain.split('.')
+    for (let i = 1; i < labels.length - 1; i++) if (known.has(labels.slice(i).join('.'))) return true
     return false
   }
 }
@@ -138,7 +138,7 @@ export const buildCurateCandidates = async (db, sourceUrls, freshData, myDomain,
   // and a curated blog could show up as a candidate for itself
   for (const [url, data] of freshData) knownDomains.add(blogDomain(url, data))
   // waiting in pending is already reviewed, or about to be
-  for (const p of await getPending(db)) knownDomains.add(bareHost(p.url))
+  for (const pending of await getPending(db)) knownDomains.add(bareHost(pending.url))
   const isKnown = sameSite(knownDomains)
 
   const dismissed = new Set(await getDismissedDomains(db))
@@ -181,7 +181,7 @@ export const buildCurateCandidates = async (db, sourceUrls, freshData, myDomain,
   scored.sort(quietFirst)
 
   // blocked, dismissed or skip-listed after it became a candidate - drop it now
-  const candidates = (await getCandidates(db)).filter(c => !isOut(c.domain))
+  const candidates = (await getCandidates(db)).filter(candidate => !isOut(candidate.domain))
 
   for (const entry of candidates) {
     const srcs = domainSources.get(entry.domain)
@@ -193,15 +193,15 @@ export const buildCurateCandidates = async (db, sourceUrls, freshData, myDomain,
   }
 
   const now = new Date(nowMs).toISOString()
-  const age = c => nowMs - Date.parse(c.probedAt || 0)
+  const age = candidate => nowMs - Date.parse(candidate.probedAt || 0)
   // failed probes are remembered (no feed) so the queue keeps moving, and
   // retried after a month; machine no's after three
-  const live = candidates.filter(c => {
-    if (!c.feedUrl) return age(c) < PROBE_RETRY_MS
-    if (c.rejected) return age(c) < REJECT_RETRY_MS
+  const live = candidates.filter(candidate => {
+    if (!candidate.feedUrl) return age(candidate) < PROBE_RETRY_MS
+    if (candidate.rejected) return age(candidate) < REJECT_RETRY_MS
     return true
   })
-  const tried = new Set(live.map(c => c.domain))
+  const tried = new Set(live.map(candidate => candidate.domain))
   const newToProbe = scored.filter(({ domain }) => !tried.has(domain)).slice(0, probes)
 
   const probeOne = async ({ domain, site, score, sources }) => {
@@ -213,7 +213,7 @@ export const buildCurateCandidates = async (db, sourceUrls, freshData, myDomain,
     const alias = home && home !== domain && (isKnown(home) || isOut(home))
     const rejected = alias ? `same blog as ${home}` : stats ? rejectReason(stats, nowMs) : null
     // a re-probed row keeps its votes and first sighting
-    const prev = candidates.find(c => c.domain === domain)
+    const prev = candidates.find(candidate => candidate.domain === domain)
     return { domain, score: prev?.score ?? score, sources: prev?.sources ?? sources, firstSeen: prev?.firstSeen || now, probedAt: now, feedUrl: found?.feedUrl || null, stats, rejected }
   }
   // a few at a time - 50 in a row runs past cloudflare's 100s request limit
@@ -222,15 +222,15 @@ export const buildCurateCandidates = async (db, sourceUrls, freshData, myDomain,
   }
 
   const probedNow = live.slice(live.length - newToProbe.length)
-  const passed = probedNow.filter(c => c.feedUrl && !c.rejected).length
+  const passed = probedNow.filter(candidate => candidate.feedUrl && !candidate.rejected).length
 
   // probing takes a minute and the queue is open meanwhile. saving the list
   // read at the start put back anything dismissed or approved during it
-  const fresh = new Set(newToProbe.map(c => c.domain))
+  const fresh = new Set(newToProbe.map(candidate => candidate.domain))
   const [storedNow, dismissedNow] = await Promise.all([getCandidates(db), getDismissedDomains(db)])
-  const stillStored = new Set(storedNow.map(c => c.domain))
+  const stillStored = new Set(storedNow.map(candidate => candidate.domain))
   const goneNow = new Set(dismissedNow)
-  const keep = live.filter(c => !goneNow.has(c.domain) && (fresh.has(c.domain) || stillStored.has(c.domain)))
+  const keep = live.filter(candidate => !goneNow.has(candidate.domain) && (fresh.has(candidate.domain) || stillStored.has(candidate.domain)))
 
   // no cap - the checks cull, and a stored row is a probe never repeated
   await saveCandidates(db, keep)
@@ -244,7 +244,7 @@ const CURATE_EVERY_MS = 86400000
 export const maybeBuildCurateCandidates = async (db, allSourceUrls, freshData, myDomain, now = Date.now()) => {
   const last = await getCronState(db, 'curate:lastRun')
   if (last && now - Date.parse(last) < CURATE_EVERY_MS) return false
-  const stored = await getSourceDataBulk(db, allSourceUrls.filter(u => !freshData.has(u)))
+  const stored = await getSourceDataBulk(db, allSourceUrls.filter(url => !freshData.has(url)))
   const all = new Map([...stored, ...freshData])
   await buildCurateCandidates(db, allSourceUrls, all, myDomain, Math.random, { now })
   await setCronState(db, 'curate:lastRun', new Date(now).toISOString())

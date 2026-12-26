@@ -12,8 +12,8 @@ const toB64url = buf =>
   btoa(String.fromCharCode(...new Uint8Array(buf)))
     .replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '')
 
-const fromB64url = s =>
-  Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))
+const fromB64url = text =>
+  Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), char => char.charCodeAt(0))
 
 export const randomRand = () => {
   const buf = new Uint8Array(32)
@@ -23,7 +23,7 @@ export const randomRand = () => {
 
 export const toHex = str =>
   Array.from(new TextEncoder().encode(str))
-    .map(b => b.toString(16).padStart(2, '0'))
+    .map(byte => byte.toString(16).padStart(2, '0'))
     .join('')
 
 export const deriveKeypair = async (passphrase, domain) => {

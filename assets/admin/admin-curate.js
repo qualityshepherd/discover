@@ -52,15 +52,15 @@ function renderPending (list, playlists) {
   if (!el) return
   if (!list.length) { el.innerHTML = '<p class="muted" style="font-size:var(--text-sm)">no pending submissions.</p>'; return }
 
-  const playlistOptions = playlists.map(e => `<option value="${escHtml(e.id)}">${escHtml(e.title)}</option>`).join('')
+  const playlistOptions = playlists.map(playlist => `<option value="${escHtml(playlist.id)}">${escHtml(playlist.title)}</option>`).join('')
 
-  el.innerHTML = list.map(p => `
-    <div class="dc-pending-row" data-pending-url="${escHtml(p.url)}">
-      <div class="dc-pending-url"><a href="${escHtml(p.url)}" target="_blank" rel="noopener">${escHtml(p.url)}</a></div>
-      <div class="dc-pending-meta">submitted ${timeAgo(p.submittedAt)}</div>
-      ${p.line ? `<div class="dc-pending-meta">${escHtml(p.line)}</div>` : ''}
-      ${p.stats?.topTags?.length ? `<div class="dc-pending-meta">${p.stats.topTags.map(t => `#${escHtml(t)}`).join(' ')}</div>` : ''}
-      ${p.duplicateOf ? `<div class="dc-pending-meta">⚠ same blog as <a href="${escHtml(p.duplicateOf)}" target="_blank" rel="noopener">${escHtml(p.duplicateOf)}</a></div>` : ''}
+  el.innerHTML = list.map(waiting => `
+    <div class="dc-pending-row" data-pending-url="${escHtml(waiting.url)}">
+      <div class="dc-pending-url"><a href="${escHtml(waiting.url)}" target="_blank" rel="noopener">${escHtml(waiting.url)}</a></div>
+      <div class="dc-pending-meta">submitted ${timeAgo(waiting.submittedAt)}</div>
+      ${waiting.line ? `<div class="dc-pending-meta">${escHtml(waiting.line)}</div>` : ''}
+      ${waiting.stats?.topTags?.length ? `<div class="dc-pending-meta">${waiting.stats.topTags.map(tag => `#${escHtml(tag)}`).join(' ')}</div>` : ''}
+      ${waiting.duplicateOf ? `<div class="dc-pending-meta">⚠ same blog as <a href="${escHtml(waiting.duplicateOf)}" target="_blank" rel="noopener">${escHtml(waiting.duplicateOf)}</a></div>` : ''}
       <div class="dc-pending-actions">
         <select class="dc-pending-playlist">
           <option value="">pick a playlist</option>
@@ -113,8 +113,8 @@ function renderPending (list, playlists) {
 }
 
 // which curated blogs vouched for it - the why behind the score
-const linkedBy = (sources = []) => [...new Set(sources.map(u => {
-  try { return new URL(u).hostname.replace(/^www\./, '') } catch { return u }
+const linkedBy = (sources = []) => [...new Set(sources.map(url => {
+  try { return new URL(url).hostname.replace(/^www\./, '') } catch { return url }
 }))].map(escHtml).join(', ')
 
 function renderCandidates (list) {
@@ -124,16 +124,16 @@ function renderCandidates (list) {
   if (!el) return
   if (!list.length) { el.innerHTML = '<p class="muted" style="font-size:var(--text-sm)">no candidates yet — check back after the next cron run.</p>'; return }
 
-  el.innerHTML = list.map(c => `
-    <div class="dc-pending-row" data-domain="${escHtml(c.domain)}" data-feed-url="${escHtml(c.feedUrl)}">
+  el.innerHTML = list.map(candidate => `
+    <div class="dc-pending-row" data-domain="${escHtml(candidate.domain)}" data-feed-url="${escHtml(candidate.feedUrl)}">
       <div class="dc-pending-url">
-        <a href="https://${escHtml(c.domain)}" target="_blank" rel="noopener">${escHtml(c.domain)}</a>
-        <span class="dc-badge">${c.score} source${c.score !== 1 ? 's' : ''}</span>
+        <a href="https://${escHtml(candidate.domain)}" target="_blank" rel="noopener">${escHtml(candidate.domain)}</a>
+        <span class="dc-badge">${candidate.score} source${candidate.score !== 1 ? 's' : ''}</span>
       </div>
-      <div class="dc-pending-meta"><a href="${escHtml(c.feedUrl)}" target="_blank" rel="noopener">${escHtml(c.feedUrl)}</a></div>
-      <div class="dc-pending-meta">linked by ${linkedBy(c.sources)}</div>
-      ${c.line ? `<div class="dc-pending-meta">${escHtml(c.line)}</div>` : ''}
-      ${c.stats?.topTags?.length ? `<div class="dc-pending-meta">${c.stats.topTags.map(t => `#${escHtml(t)}`).join(' ')}</div>` : ''}
+      <div class="dc-pending-meta"><a href="${escHtml(candidate.feedUrl)}" target="_blank" rel="noopener">${escHtml(candidate.feedUrl)}</a></div>
+      <div class="dc-pending-meta">linked by ${linkedBy(candidate.sources)}</div>
+      ${candidate.line ? `<div class="dc-pending-meta">${escHtml(candidate.line)}</div>` : ''}
+      ${candidate.stats?.topTags?.length ? `<div class="dc-pending-meta">${candidate.stats.topTags.map(tag => `#${escHtml(tag)}`).join(' ')}</div>` : ''}
       <div class="dc-pending-actions">
         <button class="btn btn-sm btn-primary curate-approve">→ suggested</button>
         <button class="btn btn-sm btn-danger curate-dismiss">dismiss</button>
@@ -186,9 +186,9 @@ async function renderBlocked () {
 }
 
 document.getElementById('btn-dc-block-save')?.addEventListener('click', async () => {
-  const entries = ($('dc-block-textarea').value || '').split('\n').map(l => {
-    const t = l.trim()
-    try { return new URL(t).hostname.replace(/^www\./, '') } catch { return t }
+  const entries = ($('dc-block-textarea').value || '').split('\n').map(line => {
+    const trimmed = line.trim()
+    try { return new URL(trimmed).hostname.replace(/^www\./, '') } catch { return trimmed }
   }).filter(Boolean)
   await api('PUT', '/api/discover/admin/blocked', { entries })
   await renderBlocked()

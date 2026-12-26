@@ -35,20 +35,20 @@ const cors = (res) => {
 const handleList = async (db, url) => {
   const TWO_WEEKS_ISO = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString()
   const tag = url.searchParams.get('tag') || undefined
-  const q = url.searchParams.get('q') || undefined
+  const query = url.searchParams.get('q') || undefined
   const cursor = url.searchParams.get('cursor') || undefined
   const limit = 50
 
   const [{ feeds, cursor: nextCursor }, tags, hasNew] = await Promise.all([
-    getFilteredFeeds(db, { tag, q, limit, cursor }),
+    getFilteredFeeds(db, { tag, query, limit, cursor }),
     getTagCounts(db),
     hasNewSources(db, TWO_WEEKS_ISO)
   ])
 
-  const stripped = feeds.map(({ previewPosts, ...f }) => f)
+  const stripped = feeds.map(({ previewPosts, ...feed }) => feed)
   const body = JSON.stringify({ feeds: stripped, tags, hasNew, cursor: nextCursor })
   const headers = { 'Content-Type': 'application/json' }
-  if (!tag && !q && !cursor) headers['Cache-Control'] = 'public, max-age=1800'
+  if (!tag && !query && !cursor) headers['Cache-Control'] = 'public, max-age=1800'
   return cors(new Response(body, { headers }))
 }
 
@@ -67,8 +67,8 @@ const handleRandom = async (db, shape) => {
   const sources = await getRandomSourcePosts(db)
   const seen = new Set()
   const all = shuffle(sources
-    .flatMap(s => (s.posts || []).map(p => ({ ...p, fromPlaylist: s.playlist.title, fromPlaylistId: s.playlist.id, fromPlaylistSlug: s.playlist.slug })))
-    .filter(p => p?.url && !seen.has(p.url) && seen.add(p.url)))
+    .flatMap(source => (source.posts || []).map(post => ({ ...post, fromPlaylist: source.playlist.title, fromPlaylistId: source.playlist.id, fromPlaylistSlug: source.playlist.slug })))
+    .filter(post => post?.url && !seen.has(post.url) && seen.add(post.url)))
   return cors(json(all.slice(0, 100).map(shape)))
 }
 
@@ -80,8 +80,8 @@ export const handleNew = async (db, url, shape = ownerPost) => {
   const sources = await getNewestSourcePosts(db)
   const seen = new Set()
   const posts = sources
-    .flatMap(s => (s.posts || []).map(p => ({ ...p, fromPlaylist: s.playlist.title, fromPlaylistId: s.playlist.id, fromPlaylistSlug: s.playlist.slug })))
-    .filter(p => p?.url && p?.date && p.date >= cutoff && !seen.has(p.url) && seen.add(p.url))
+    .flatMap(source => (source.posts || []).map(post => ({ ...post, fromPlaylist: source.playlist.title, fromPlaylistId: source.playlist.id, fromPlaylistSlug: source.playlist.slug })))
+    .filter(post => post?.url && post?.date && post.date >= cutoff && !seen.has(post.url) && seen.add(post.url))
     .sort((a, b) => new Date(b.date) - new Date(a.date) || a.url.localeCompare(b.url))
 
   const rawLimit = parseInt(url.searchParams.get('limit'))
@@ -89,7 +89,7 @@ export const handleNew = async (db, url, shape = ownerPost) => {
   const beforeParam = url.searchParams.get('before')
   let before = null
   if (beforeParam) { try { before = JSON.parse(atob(beforeParam)) } catch {} }
-  const comesAfter = (p) => p.date !== before.date ? new Date(p.date) < new Date(before.date) : p.url > before.url
+  const comesAfter = (post) => post.date !== before.date ? new Date(post.date) < new Date(before.date) : post.url > before.url
   const startIdx = before ? posts.findIndex(comesAfter) : 0
   const sliceStart = startIdx === -1 ? posts.length : startIdx
   const page = posts.slice(sliceStart, sliceStart + limit)
@@ -106,9 +106,9 @@ const READER_ROUTES = [
   [/^\/api\/discover\/tag\/([^/]+)$/, async (db, url, shape, tag) =>
     cors(json((await getPostsByTag(db, decodeURIComponent(tag).toLowerCase())).map(shape)))],
   [/^\/api\/discover\/search$/, async (db, url, shape) => {
-    const q = url.searchParams.get('q')?.trim()
+    const query = url.searchParams.get('q')?.trim()
     const tag = url.searchParams.get('tag') || undefined
-    return cors(json((await searchSources(db, { q, tag })).map(shape)))
+    return cors(json((await searchSources(db, { query, tag })).map(shape)))
   }],
   // /:id last: it'd match the others
   [/^\/api\/discover\/([^/]+)$/, (db, url, shape, id) => handlePlaylist(db, id, shape)]
@@ -151,7 +151,7 @@ const handleSubmit = async (req, db, domain) => {
   // same blog under another feed url counts as already here
   const [sourceUrls, pending] = await Promise.all([getAllSourceUrls(db), getPending(db)])
   if (sameBlog(url, sourceUrls)) return ok
-  if ((pending || []).some(f => f.url === url)) return ok
+  if ((pending || []).some(waiting => waiting.url === url)) return ok
 
   const result = await fetchSource(url, domain)
   if (!result.posts?.length) return ok

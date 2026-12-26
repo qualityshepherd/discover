@@ -68,7 +68,7 @@ test('curate: only passing candidates show, link-backs first, each with its stat
     cand('nofeed.test', { feedUrl: null, stats: null })
   ])
   const { body } = await call('GET', '/api/discover/admin/curate')
-  t.deepEqual(body.candidates.map(c => c.domain), ['neighbor.test', 'plain.test'])
+  t.deepEqual(body.candidates.map(candidate => candidate.domain), ['neighbor.test', 'plain.test'])
   t.is(body.candidates[0].line, '3 posts/mo · 1 author · full text · links back to 1')
 })
 
@@ -80,10 +80,10 @@ test('curate: pending rows carry stats and warn about a blog already here', asyn
     { url: 'https://new.test/feed', title: 'new' }
   ])
   const { body } = await call('GET', '/api/discover/admin/curate')
-  const again = body.pending.find(p => p.title === 'again')
+  const again = body.pending.find(waiting => waiting.title === 'again')
   t.is(again.duplicateOf, 'https://www.old.test/feed')
   t.is(again.line, 'full text')
-  t.is(body.pending.find(p => p.title === 'new').duplicateOf, null)
+  t.is(body.pending.find(waiting => waiting.title === 'new').duplicateOf, null)
 })
 
 test('curate: approving moves a candidate to pending with its stats', async t => {
@@ -91,9 +91,9 @@ test('curate: approving moves a candidate to pending with its stats', async t =>
   await saveCandidates(db, [cand('good.test', { stats: { posts: 4, fullText: true, linksBack: ['a.test'] } })])
   await call('POST', '/api/discover/admin/curate/approve', { domain: 'good.test', feedUrl: 'https://good.test/feed' })
   t.is((await getCandidates(db)).length, 0)
-  const [p] = await getPending(db)
-  t.is(p.url, 'https://good.test/feed')
-  t.deepEqual(p.stats.linksBack, ['a.test'])
+  const [waiting] = await getPending(db)
+  t.is(waiting.url, 'https://good.test/feed')
+  t.deepEqual(waiting.stats.linksBack, ['a.test'])
 })
 
 test('curate: dismissing removes the candidate and remembers the domain', async t => {
@@ -101,14 +101,14 @@ test('curate: dismissing removes the candidate and remembers the domain', async 
   await saveCandidates(db, [cand('meh.test')])
   await call('DELETE', '/api/discover/admin/curate/candidate', { domain: 'meh.test' })
   t.is((await getCandidates(db)).length, 0)
-  t.deepEqual(rows(db, 'SELECT domain FROM dismissed_domains').map(r => r.domain), ['meh.test'])
+  t.deepEqual(rows(db, 'SELECT domain FROM dismissed_domains').map(row => row.domain), ['meh.test'])
 })
 
 test('delete source: the cut blog is remembered so curate does not offer it back', async t => {
   const { db, call } = await setup()
   await saveSourceData(db, 'https://feeds.feedburner.com/cut', { siteUrl: 'https://cut.test/', posts: [] })
   await call('DELETE', '/api/discover/admin/source', { url: 'https://feeds.feedburner.com/cut' })
-  t.deepEqual(rows(db, 'SELECT domain FROM dismissed_domains').map(r => r.domain), ['cut.test'])
+  t.deepEqual(rows(db, 'SELECT domain FROM dismissed_domains').map(row => row.domain), ['cut.test'])
 })
 
 test('reject pending: the blog is remembered so curate does not offer it back', async t => {
@@ -116,7 +116,7 @@ test('reject pending: the blog is remembered so curate does not offer it back', 
   await savePending(db, [{ url: 'https://www.nope.test/feed', title: 'nope', submittedAt: '2026-11-28' }])
   await call('DELETE', '/api/discover/admin/pending', { url: 'https://www.nope.test/feed' })
   t.is((await getPending(db)).length, 0)
-  t.deepEqual(rows(db, 'SELECT domain FROM dismissed_domains').map(r => r.domain), ['nope.test'])
+  t.deepEqual(rows(db, 'SELECT domain FROM dismissed_domains').map(row => row.domain), ['nope.test'])
 })
 
 // adding a source
@@ -169,7 +169,7 @@ test('playlist remove: taking a blog out of its last playlist keeps the blog', a
   t.is(rows(db, 'SELECT * FROM post_tags').length, 1)
   // and the sources list still shows it, so it can go in another playlist
   const { body } = await call('GET', '/api/discover/admin/sources')
-  t.deepEqual(body.map(s => s.url), [url])
+  t.deepEqual(body.map(source => source.url), [url])
   // the cron's list doesn't
   t.deepEqual(await getStaleSourceMeta(db), [])
 })
@@ -184,7 +184,7 @@ test('playlist delete: the blogs keep their other playlists', async t => {
   await call('DELETE', '/api/discover/admin/old')
   t.is(await getFeed(db, 'old'), null)
   t.deepEqual((await getFeed(db, 'new')).sources, [url])
-  t.deepEqual(rows(db, 'SELECT feed_id FROM feed_sources').map(r => r.feed_id), ['new'])
+  t.deepEqual(rows(db, 'SELECT feed_id FROM feed_sources').map(row => row.feed_id), ['new'])
 })
 
 // validate
@@ -196,7 +196,7 @@ test('validate: excerpts, same blog, and exact duplicates each get their status'
     const { body } = await call('POST', '/api/discover/admin/validate', {
       urls: [web.feed('teaser'), web.feed('www.here'), web.feed('here')]
     })
-    const by = Object.fromEntries(body.map(r => [r.url, r]))
+    const by = Object.fromEntries(body.map(result => [result.url, result]))
     t.is(by[web.feed('teaser')].status, 'truncated')
     t.is(by[web.feed('www.here')].status, 'valid')
     t.is(by[web.feed('www.here')].duplicateOf, web.feed('here'))
@@ -283,7 +283,7 @@ test('a feed curate found as /feed/ is stored, fetched, refreshed and removed un
 
     await call('POST', '/api/discover/admin/approve', { url: feed, playlistId: 'p1' })
     t.deepEqual((await getFeed(db, 'p1')).sources, [feed])
-    t.deepEqual(rows(db, 'SELECT url FROM sources').map(r => r.url), [feed])
+    t.deepEqual(rows(db, 'SELECT url FROM sources').map(row => row.url), [feed])
 
     // refresh with the slash, the way the page might send it - same row
     await call('POST', '/api/discover/admin/source/refresh', { url: `${feed}/` })

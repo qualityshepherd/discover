@@ -15,9 +15,9 @@ export const handleValidate = async (req, db, domain) => {
   if (!urls.length) return json({ error: 'urls required' }, 400)
 
   const [feeds, pending, blocked] = await Promise.all([getFeeds(db), getPending(db), getBlocked(db)])
-  const sourceList = [...new Set((feeds || []).flatMap(f => f.sources || []))]
+  const sourceList = [...new Set((feeds || []).flatMap(feed => feed.sources || []))]
   const allSourceUrls = new Set(sourceList)
-  const pendingUrls = new Set((pending || []).map(p => p.url))
+  const pendingUrls = new Set((pending || []).map(waiting => waiting.url))
   const blockedList = blocked || []
 
   const results = await Promise.all(urls.map(async (rawUrl) => {
@@ -45,7 +45,7 @@ export const handlePendingReject = async (req, db) => {
   const url = body.url?.trim()
   if (!url) return json({ error: 'url required' }, 400)
   const pending = await getPending(db)
-  const updated = pending.filter(p => p.url !== url)
+  const updated = pending.filter(waiting => waiting.url !== url)
   if (updated.length === pending.length) return json({ error: 'not found' }, 404)
   // a no is a review - curate shouldn't suggest it again
   await Promise.all([savePending(db, updated), addDismissedDomain(db, bareHost(url))])
@@ -63,13 +63,13 @@ export const handleApprove = async (req, db, domain) => {
   if (!body.playlistId) return json({ error: 'pick a playlist' }, 400)
 
   const pending = await getPending(db)
-  const item = pending.find(f => f.url === body.url)
+  const item = pending.find(waiting => waiting.url === body.url)
   if (!item) return json({ error: 'not found' }, 404)
   const feed = await getFeed(db, body.playlistId)
   if (!feed) return json({ error: 'playlist not found' }, 404)
 
   await addSourceToPlaylist(db, feed, item.url, domain)
-  await savePending(db, pending.filter(f => f !== item))
+  await savePending(db, pending.filter(waiting => waiting !== item))
   return json({ ok: true })
 }
 
@@ -95,7 +95,7 @@ export const handleAdd = async (req, db) => {
     type: sources.length > 1 ? 'playlist' : 'feed',
     title: finalTitle,
     description: body.description?.trim() || '',
-    tags: Array.isArray(body.tags) ? body.tags.map(t => String(t).trim().toLowerCase()) : [],
+    tags: Array.isArray(body.tags) ? body.tags.map(tag => String(tag).trim().toLowerCase()) : [],
     sources,
     imports: 0,
     featured: body.featured || false,
@@ -126,7 +126,7 @@ export const handleEdit = async (req, db, id) => {
     }
   }
   if (body.description !== undefined) feed.description = body.description.trim()
-  if (Array.isArray(body.tags)) feed.tags = body.tags.map(t => String(t).trim().toLowerCase())
+  if (Array.isArray(body.tags)) feed.tags = body.tags.map(tag => String(tag).trim().toLowerCase())
   if (Array.isArray(body.sources)) feed.sources = body.sources
   if (body.featured !== undefined) feed.featured = !!body.featured
 
@@ -180,7 +180,7 @@ export const handleSourceEdit = async (req, db, domain) => {
 
   const [affected, existingNew] = await Promise.all([getFeedsBySourceUrl(db, oldUrl), getSourceData(db, newUrl)])
   if (oldUrl === newUrl && existingNew?.lastFetched) return json({ ok: true, affected: 0 })
-  affected.forEach(f => { f.sources = f.sources.map(s => s === oldUrl ? newUrl : s) })
+  affected.forEach(feed => { feed.sources = feed.sources.map(sourceUrl => sourceUrl === oldUrl ? newUrl : sourceUrl) })
 
   let sourceData
   if (existingNew?.lastFetched) {
@@ -191,14 +191,14 @@ export const handleSourceEdit = async (req, db, domain) => {
 
   for (const feed of affected) {
     const sourceDatas = await Promise.all(
-      (feed.sources || []).map(u => u === newUrl ? sourceData : getSourceData(db, u))
+      (feed.sources || []).map(url => url === newUrl ? sourceData : getSourceData(db, url))
     )
     if (!sourceDatas.filter(Boolean).length) continue
     applySourceDatas(feed, sourceDatas, { keepOnEmpty: true })
   }
 
   await Promise.all([
-    ...affected.map(f => saveFeed(db, f)),
+    ...affected.map(feed => saveFeed(db, feed)),
     ...(oldUrl !== newUrl ? [deleteSourceData(db, oldUrl), deletePostTags(db, oldUrl)] : [])
   ])
   return json({ ok: true, affected: affected.length })
@@ -215,7 +215,7 @@ export const handleSourceDelete = async (req, db) => {
   // a cut blog was reviewed - without this curate offers it right back
   const home = blogDomain(url, data)
   await Promise.all([
-    ...affected.map(f => { f.sources = f.sources.filter(s => s !== url); return saveFeed(db, f) }),
+    ...affected.map(feed => { feed.sources = feed.sources.filter(sourceUrl => sourceUrl !== url); return saveFeed(db, feed) }),
     home ? addDismissedDomain(db, home) : Promise.resolve(),
     deleteSourceData(db, url),
     deletePostTags(db, url)
@@ -230,7 +230,7 @@ export const handleBlockedList = async (db) => json(await getBlocked(db))
 export const handleBlockedSave = async (req, db) => {
   const body = await parseJsonBody(req)
   if (!body || !Array.isArray(body.entries)) return json({ error: 'entries array required' }, 400)
-  const entries = [...new Set(body.entries.map(e => String(e).trim()).filter(Boolean))]
+  const entries = [...new Set(body.entries.map(entry => String(entry).trim()).filter(Boolean))]
   await saveBlocked(db, entries)
   return json({ ok: true, count: entries.length })
 }

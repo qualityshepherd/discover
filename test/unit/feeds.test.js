@@ -21,8 +21,8 @@ test('computeTags: counts tags across feeds', t => {
     { tags: ['essays'] }
   ]
   const result = computeTags(feeds)
-  const techEntry = result.find(r => r.tag === 'tech')
-  const essaysEntry = result.find(r => r.tag === 'essays')
+  const techEntry = result.find(entry => entry.tag === 'tech')
+  const essaysEntry = result.find(entry => entry.tag === 'essays')
   t.is(techEntry.count, 2)
   t.is(essaysEntry.count, 2)
 })

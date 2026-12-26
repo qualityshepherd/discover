@@ -1,13 +1,13 @@
 import { bareHost } from './utils.js'
 
 // Source-level search — returns individual blogs with their playlist memberships
-export const searchSources = async (db, { q, tag } = {}) => {
-  if (!q && !tag) return []
+export const searchSources = async (db, { query, tag } = {}) => {
+  if (!query && !tag) return []
   const where = ['s.has_posts = 1']
   const params = []
 
-  if (q) {
-    const like = `%${q}%`
+  if (query) {
+    const like = `%${query}%`
     where.push('(LOWER(COALESCE(s.title, s.url)) LIKE LOWER(?) OR LOWER(s.url) LIKE LOWER(?))')
     params.push(like, like)
   }
@@ -30,16 +30,16 @@ export const searchSources = async (db, { q, tag } = {}) => {
   `).bind(...params).all()
 
   const byDomain = new Map()
-  for (const r of rows.results) {
-    const domain = bareHost(r.url) || r.url
-    if (!byDomain.has(domain)) byDomain.set(domain, { r, playlists: [] })
-    byDomain.get(domain).playlists.push(...JSON.parse(r.playlists || '[]'))
+  for (const row of rows.results) {
+    const domain = bareHost(row.url) || row.url
+    if (!byDomain.has(domain)) byDomain.set(domain, { r: row, playlists: [] })
+    byDomain.get(domain).playlists.push(...JSON.parse(row.playlists || '[]'))
   }
-  return [...byDomain.values()].flatMap(({ r, playlists }) => {
-    const posts = JSON.parse(r.posts || '[]')
+  return [...byDomain.values()].flatMap(({ r: row, playlists }) => {
+    const posts = JSON.parse(row.posts || '[]')
     const post = posts[0]
     if (!post) return []
-    return [{ ...post, fromPlaylist: playlists[0]?.title || r.title || r.url, fromPlaylistId: playlists[0]?.id || null, playlists }]
+    return [{ ...post, fromPlaylist: playlists[0]?.title || row.title || row.url, fromPlaylistId: playlists[0]?.id || null, playlists }]
   })
 }
 
@@ -94,7 +94,7 @@ export const getTagCloud = async (db) => {
     ORDER BY post_count DESC, source_count DESC
     LIMIT 200
   `).all()
-  return rows.results.map(r => ({ tag: r.tag, count: r.source_count }))
+  return rows.results.map(row => ({ tag: row.tag, count: row.source_count }))
 }
 
 // Posts for a given tag, reverse-chron, with playlist info
@@ -112,11 +112,11 @@ export const getPostsByTag = async (db, tag) => {
   `).bind(tag).all()
 
   const seen = new Set()
-  return rows.results.flatMap(r => {
-    const posts = JSON.parse(r.posts || '[]')
-    const post = posts.find(p => p.url === r.post_url)
-    if (!post || seen.has(r.post_url)) return []
-    seen.add(r.post_url)
-    return [{ ...post, fromPlaylist: r.feed_title, fromPlaylistId: r.playlist_id, fromPlaylistSlug: r.playlist_slug }]
+  return rows.results.flatMap(row => {
+    const posts = JSON.parse(row.posts || '[]')
+    const post = posts.find(post => post.url === row.post_url)
+    if (!post || seen.has(row.post_url)) return []
+    seen.add(row.post_url)
+    return [{ ...post, fromPlaylist: row.feed_title, fromPlaylistId: row.playlist_id, fromPlaylistSlug: row.playlist_slug }]
   })
 }

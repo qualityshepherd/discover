@@ -7,18 +7,18 @@ export const renderTag = (tag, active = false) =>
 const AVATAR_COLORS = ['#5878a8', '#5a8f6a', '#9e6848', '#7050a0', '#987c30', '#3a8888', '#9a4858', '#607838']
 
 export const avatarColor = (str) => {
-  let h = 0
-  for (let i = 0; i < str.length; i++) h = Math.imul(31, h) + str.charCodeAt(i) | 0
-  return AVATAR_COLORS[Math.abs(h) % AVATAR_COLORS.length]
+  let hash = 0
+  for (let i = 0; i < str.length; i++) hash = Math.imul(31, hash) + str.charCodeAt(i) | 0
+  return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length]
 }
 
 const STOP_WORDS = new Set(['the', 'a', 'an', 'of', 'in', 'and', 'for', 'to', 'by', 'with', 'at', 'on'])
 
 export const avatarLetter = (title) =>
   title.split(/\s+/)
-    .filter(w => !STOP_WORDS.has(w.toLowerCase()) && /[a-z]/i.test(w))
+    .filter(word => !STOP_WORDS.has(word.toLowerCase()) && /[a-z]/i.test(word))
     .slice(0, 2)
-    .map(w => w.charAt(0).toUpperCase())
+    .map(word => word.charAt(0).toUpperCase())
     .join('')
 
 export const renderCard = (entry) => {
@@ -44,7 +44,7 @@ export const renderCard = (entry) => {
         ${sourceCount ? `<span class="discover-type">${sourceCount} feeds</span>` : ''}
         ${freq ? `<span class="discover-freq">${freq}</span>` : ''}
       </div>
-      ${(entry.tags || []).length ? `<div class="discover-tags">${(entry.tags || []).map(t => renderTag(t)).join('')}</div>` : ''}
+      ${(entry.tags || []).length ? `<div class="discover-tags">${(entry.tags || []).map(tag => renderTag(tag)).join('')}</div>` : ''}
       <div class="discover-card-actions">
         ${rssCopyBtnHtml(linkId)}
         ${opmlLinkHtml(linkId)}

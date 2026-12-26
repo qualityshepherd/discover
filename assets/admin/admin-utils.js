@@ -1,14 +1,14 @@
 let _token = localStorage.getItem('discover_token') || null
 export const getToken = () => _token
-export const setToken = (t) => {
-  _token = t
-  if (t) localStorage.setItem('discover_token', t)
+export const setToken = (token) => {
+  _token = token
+  if (token) localStorage.setItem('discover_token', token)
   else localStorage.removeItem('discover_token')
 }
 
 export const $ = id => document.getElementById(id)
-export const escHtml = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-export const slugify = s => s.toLowerCase().replace(/[^a-z0-9\s-]/g, '').trim().replace(/[\s-]+/g, '-').replace(/^-+|-+$/g, '')
+export const escHtml = text => String(text ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+export const slugify = text => text.toLowerCase().replace(/[^a-z0-9\s-]/g, '').trim().replace(/[\s-]+/g, '-').replace(/^-+|-+$/g, '')
 export const showError = (id, msg) => { const el = $(id); el.textContent = msg; el.classList.remove('hidden') }
 export const download = (filename, content, type) => {
   const url = URL.createObjectURL(new Blob([content], { type }))
@@ -16,11 +16,11 @@ export const download = (filename, content, type) => {
   URL.revokeObjectURL(url)
 }
 export const timeAgo = (iso) => {
-  const m = Math.floor((Date.now() - new Date(iso)) / 60000)
-  if (m < 1) return 'just now'
-  if (m < 60) return `${m}m ago`
-  const h = Math.floor(m / 60)
-  return h < 24 ? `${h}h ago` : `${Math.floor(h / 24)}d ago`
+  const minutes = Math.floor((Date.now() - new Date(iso)) / 60000)
+  if (minutes < 1) return 'just now'
+  if (minutes < 60) return `${minutes}m ago`
+  const hours = Math.floor(minutes / 60)
+  return hours < 24 ? `${hours}h ago` : `${Math.floor(hours / 24)}d ago`
 }
 
 export const api = async (method, path, body) => {

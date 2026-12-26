@@ -63,9 +63,9 @@ export const handlePlaylistSourceRemove = async (req, db, id) => {
   // out of this playlist only - the blog stays in sources, delete is the trash can
   const feed = await getFeed(db, id)
   if (!feed) return json({ error: 'not found' }, 404)
-  feed.sources = (feed.sources || []).filter(s => s !== url)
+  feed.sources = (feed.sources || []).filter(sourceUrl => sourceUrl !== url)
 
-  const sourceDatas = await Promise.all(feed.sources.map(u => getSourceData(db, u)))
+  const sourceDatas = await Promise.all(feed.sources.map(url => getSourceData(db, url)))
   applySourceDatas(feed, sourceDatas)
 
   await saveFeed(db, feed)

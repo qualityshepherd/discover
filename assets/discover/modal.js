@@ -11,7 +11,7 @@ let loadMore = null
 // fetches the next page at the end
 export const setFeedContext = (posts, onLoadMore = null) => {
   feedList = posts
-  feedItems = new Map(posts.map(p => [p.url, p]))
+  feedItems = new Map(posts.map(post => [post.url, post]))
   loadMore = onLoadMore
 }
 
@@ -122,28 +122,28 @@ export const initModal = () => {
   modal.querySelector('.feed-modal-close').addEventListener('click', closeModal)
   modal.querySelector('.feed-modal-prev').addEventListener('click', () => navigateTo(currentIndex - 1))
   modal.querySelector('.feed-modal-next').addEventListener('click', () => navigateTo(currentIndex + 1))
-  modal.addEventListener('click', e => { if (e.target === modal) closeModal() })
-  document.addEventListener('keydown', e => {
+  modal.addEventListener('click', event => { if (event.target === modal) closeModal() })
+  document.addEventListener('keydown', event => {
     if (modal.classList.contains('hidden')) return
-    if (e.key === 'Escape') closeModal()
-    if (e.key === 'ArrowRight') navigateTo(currentIndex + 1)
-    if (e.key === 'ArrowLeft') navigateTo(currentIndex - 1)
+    if (event.key === 'Escape') closeModal()
+    if (event.key === 'ArrowRight') navigateTo(currentIndex + 1)
+    if (event.key === 'ArrowLeft') navigateTo(currentIndex - 1)
   })
 
   let touchStartX = 0; let touchStartY = 0
-  modal.addEventListener('touchstart', e => {
-    touchStartX = e.touches[0].clientX; touchStartY = e.touches[0].clientY
+  modal.addEventListener('touchstart', event => {
+    touchStartX = event.touches[0].clientX; touchStartY = event.touches[0].clientY
   }, { passive: true })
-  modal.addEventListener('touchend', e => {
-    const dx = e.changedTouches[0].clientX - touchStartX
-    const dy = e.changedTouches[0].clientY - touchStartY
+  modal.addEventListener('touchend', event => {
+    const dx = event.changedTouches[0].clientX - touchStartX
+    const dy = event.changedTouches[0].clientY - touchStartY
     if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 50) {
       dx < 0 ? navigateTo(currentIndex + 1) : navigateTo(currentIndex - 1)
     }
   }, { passive: true })
 
-  modal.addEventListener('click', e => {
-    const btn = e.target.closest('.video-play-btn')
+  modal.addEventListener('click', event => {
+    const btn = event.target.closest('.video-play-btn')
     if (!btn) return
     const embed = btn.closest('.video-embed')
     // built as a node: dataset hands back the url unescaped, so a quote in

@@ -16,8 +16,8 @@ const asReader = () => {
 
 // an avatar that fails to load hides. error events don't bubble, so it's a
 // capture listener; the csp rules out onerror=
-document.addEventListener('error', (e) => {
-  if (e.target.classList?.contains('feed-avatar')) e.target.style.display = 'none'
+document.addEventListener('error', (event) => {
+  if (event.target.classList?.contains('feed-avatar')) event.target.style.display = 'none'
 }, true)
 
 // browse view
@@ -41,7 +41,7 @@ const renderTagCloud = (tags) => {
 let postTags = []
 const ensurePostTags = async () => {
   if (postTags.length) return
-  postTags = await fetch('/api/discover/tags').then(r => r.json()).catch(() => [])
+  postTags = await fetch('/api/discover/tags').then(response => response.json()).catch(() => [])
 }
 
 const renderBrowse = (entries, tags) => {
@@ -52,8 +52,8 @@ const renderBrowse = (entries, tags) => {
     cards.innerHTML = '<p class="muted">no feeds found.</p>'
     return
   }
-  const featured = entries.filter(e => e.featured)
-  const rest = shuffle(entries.filter(e => !e.featured))
+  const featured = entries.filter(entry => entry.featured)
+  const rest = shuffle(entries.filter(entry => !entry.featured))
   cards.innerHTML = [...featured, ...rest].map(renderCard).join('')
 }
 
@@ -78,47 +78,47 @@ const showHeader = (search, exportBtn) => {
 const postsToOpmlItems = (posts) => {
   const seen = new Set()
   const items = []
-  for (const p of posts) {
-    const url = p.feed?.url
+  for (const post of posts) {
+    const url = post.feed?.url
     if (!url || seen.has(url)) continue
     seen.add(url)
-    items.push({ title: p.feed?.title || feedDomain(url), url })
+    items.push({ title: post.feed?.title || feedDomain(url), url })
   }
   return items
 }
 
 const downloadOpml = (items, filename) => {
   const blob = new Blob([opmlDoc(items)], { type: 'text/x-opml' })
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(blob)
-  a.download = filename
-  a.click()
-  URL.revokeObjectURL(a.href)
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(blob)
+  link.download = filename
+  link.click()
+  URL.revokeObjectURL(link.href)
 }
 
 const filterAndRender = async () => {
   closeDrawer()
-  const q = document.getElementById('discover-search').value.trim()
+  const query = document.getElementById('discover-search').value.trim()
   syncUrl()
 
   const cards = document.getElementById('discover-cards')
 
-  if (q || activeTags.size) {
+  if (query || activeTags.size) {
     cards.innerHTML = '<p class="muted">searching…</p>'
     const params = new URLSearchParams()
-    if (q) params.set('q', q)
+    if (query) params.set('q', query)
     if (activeTags.size) params.set('tag', [...activeTags][0])
-    const results = await fetch(`/api/discover/search?${params}`, asReader()).then(r => r.json()).catch(() => [])
+    const results = await fetch(`/api/discover/search?${params}`, asReader()).then(response => response.json()).catch(() => [])
     let filtered = results
     if (activeTags.size > 1) {
-      filtered = results.filter(s =>
-        [...activeTags].every(tag => (s.playlists || []).some(p => (p.tags || []).includes(tag)))
+      filtered = results.filter(source =>
+        [...activeTags].every(tag => (source.playlists || []).some(playlist => (playlist.tags || []).includes(tag)))
       )
     }
     renderTagCloud(allTags)
     if (!filtered.length) { cards.innerHTML = '<p class="muted">no results.</p>'; setFilteredItems([]); return }
     const seenUrls = new Set()
-    const deduped = filtered.filter(s => !seenUrls.has(s.url) && seenUrls.add(s.url))
+    const deduped = filtered.filter(source => !seenUrls.has(source.url) && seenUrls.add(source.url))
     cards.innerHTML = deduped.map(feedsItemTemplate).join('')
     injectSourceRssButtons(cards)
     setFeedContext(filtered)
@@ -135,8 +135,8 @@ const filterAndRender = async () => {
 const syncUrl = () => {
   const params = new URLSearchParams()
   if (activeTags.size) params.set('tag', [...activeTags].join(','))
-  const q = document.getElementById('discover-search').value.trim()
-  if (q) params.set('q', q)
+  const query = document.getElementById('discover-search').value.trim()
+  if (query) params.set('q', query)
   const qs = params.toString()
   history.replaceState({}, '', qs ? `/filters?${qs}` : '/filters')
 }
@@ -151,7 +151,7 @@ const loadBrowse = async () => {
   const tagParam = params.get('tag')
   const qParam = params.get('q')
   activeTags = new Set()
-  if (tagParam) tagParam.split(',').filter(Boolean).forEach(t => activeTags.add(t))
+  if (tagParam) tagParam.split(',').filter(Boolean).forEach(tag => activeTags.add(tag))
   if (qParam) document.getElementById('discover-search').value = qParam
 
   const [res] = await Promise.all([fetch('/api/discover'), ensurePostTags()])
@@ -163,8 +163,8 @@ const loadBrowse = async () => {
   if (activeTags.size || qParam) await filterAndRender()
 }
 
-const onFeedClick = (e) => {
-  const trigger = e.target.closest('.feed-open')
+const onFeedClick = (event) => {
+  const trigger = event.target.closest('.feed-open')
   if (!trigger) return
   const post = trigger.closest('.feed-post')
   const item = getFeedItem(post.dataset.url)
@@ -225,19 +225,19 @@ const loadPlaylist = async (id) => {
   const el = document.getElementById('playlist-feed')
   el.innerHTML = '<p class="muted">loading…</p>'
 
-  let entry = allEntries.find(e => e.id === id || e.slug === id)
+  let entry = allEntries.find(playlist => playlist.id === id || playlist.slug === id)
   if (!entry) {
-    const data = await fetch('/api/discover').then(r => r.json())
+    const data = await fetch('/api/discover').then(response => response.json())
     allEntries = data.feeds || []
     allTags = data.tags || []
-    entry = allEntries.find(e => e.id === id || e.slug === id)
+    entry = allEntries.find(playlist => playlist.id === id || playlist.slug === id)
   }
 
   if (entry) {
     playlistEntry = entry
     document.getElementById('playlist-title').textContent = entry.title
     document.getElementById('playlist-description').textContent = entry.description || ''
-    document.getElementById('playlist-tags').innerHTML = (entry.tags || []).map(t => renderTag(t)).join('')
+    document.getElementById('playlist-tags').innerHTML = (entry.tags || []).map(tag => renderTag(tag)).join('')
     document.getElementById('btn-rss-playlist').href = `/api/discover/${id}/rss`
     document.getElementById('btn-opml-playlist').href = `/api/discover/${id}/opml`
   }
@@ -262,7 +262,7 @@ const showView = (name) => {
 
 const ensureTags = async () => {
   if (allTags.length) return
-  const data = await fetch('/api/discover').then(r => r.json()).catch(() => ({}))
+  const data = await fetch('/api/discover').then(response => response.json()).catch(() => ({}))
   allTags = data.tags || []
 }
 
@@ -300,7 +300,7 @@ const loadNew = async () => {
     fetching = true
     const params = new URLSearchParams({ limit: NEW_PAGE })
     if (cursor) params.set('before', cursor)
-    const data = await fetch(`/api/discover/new?${params}`, asReader()).then(r => r.json()).catch(() => ({ posts: [], nextCursor: null }))
+    const data = await fetch(`/api/discover/new?${params}`, asReader()).then(response => response.json()).catch(() => ({ posts: [], nextCursor: null }))
     fetching = false
     cursor = data.nextCursor
     if (!data.nextCursor) done = true
@@ -330,7 +330,7 @@ const loadRandom = async () => {
   const cards = document.getElementById('discover-cards')
   cards.innerHTML = '<p class="muted">loading…</p>'
   document.getElementById('tag-cloud').innerHTML = ''
-  const posts = await fetch('/api/discover/random', asReader()).then(r => r.json()).catch(() => [])
+  const posts = await fetch('/api/discover/random', asReader()).then(response => response.json()).catch(() => [])
   cards.innerHTML = posts.length ? posts.map(feedsItemTemplate).join('') : '<p class="muted">no posts found.</p>'
   if (posts.length) injectSourceRssButtons(cards)
   setFeedContext(posts)
@@ -346,7 +346,7 @@ const loadTag = async (tag) => {
   await Promise.all([ensureTags(), ensurePostTags()])
   activeTags = new Set([tag])
   renderTagCloud(postTags.length ? postTags : allTags)
-  const posts = await fetch(`/api/discover/tag/${encodeURIComponent(tag)}`, asReader()).then(r => r.json()).catch(() => [])
+  const posts = await fetch(`/api/discover/tag/${encodeURIComponent(tag)}`, asReader()).then(response => response.json()).catch(() => [])
   if (!posts.length) { cards.innerHTML = `<p class="muted">no posts tagged #${escHtml(tag)} yet.</p>`; setFilteredItems([]); return }
   setFeedContext(posts)
   initModal()
@@ -379,15 +379,15 @@ document.getElementById('discover-search').addEventListener('input', () => {
   searchDebounce = setTimeout(filterAndRender, 300)
 })
 
-document.getElementById('btn-export').addEventListener('click', (e) => {
-  e.preventDefault()
+document.getElementById('btn-export').addEventListener('click', (event) => {
+  event.preventDefault()
   if (filteredItems === null) { location.href = '/api/discover/all/opml'; return }
   if (!filteredItems.length) return
   downloadOpml(filteredItems, 'discover.opml')
 })
 
-document.getElementById('tag-cloud').addEventListener('click', e => {
-  const btn = e.target.closest('.discover-tag')
+document.getElementById('tag-cloud').addEventListener('click', event => {
+  const btn = event.target.closest('.discover-tag')
   if (!btn) return
   if (btn.classList.contains('discover-tag-more')) {
     tagCloudExpanded = !tagCloudExpanded
@@ -399,13 +399,13 @@ document.getElementById('tag-cloud').addEventListener('click', e => {
   loadTag(tag)
 })
 
-document.getElementById('discover-cards').addEventListener('click', e => {
-  if (e.target.closest('.discover-drawer-close')) {
+document.getElementById('discover-cards').addEventListener('click', event => {
+  if (event.target.closest('.discover-drawer-close')) {
     closeDrawer()
     return
   }
 
-  const feedOpen = e.target.closest('.feed-open')
+  const feedOpen = event.target.closest('.feed-open')
   if (feedOpen) {
     const post = feedOpen.closest('.feed-post')
     const item = getFeedItem(post?.dataset.url)
@@ -413,7 +413,7 @@ document.getElementById('discover-cards').addEventListener('click', e => {
     return
   }
 
-  const sourceRssBtn = e.target.closest('.btn-source-rss')
+  const sourceRssBtn = event.target.closest('.btn-source-rss')
   if (sourceRssBtn) {
     navigator.clipboard.writeText(sourceRssBtn.dataset.rssUrl).catch(() => {})
     sourceRssBtn.textContent = 'copied!'
@@ -421,13 +421,13 @@ document.getElementById('discover-cards').addEventListener('click', e => {
     return
   }
 
-  const rssBtn = e.target.closest('.btn-rss-copy')
+  const rssBtn = event.target.closest('.btn-rss-copy')
   if (rssBtn) {
     handleRssCopy(rssBtn, rssBtn.dataset.rssId)
     return
   }
 
-  const linkBtn = e.target.closest('.btn-link-copy')
+  const linkBtn = event.target.closest('.btn-link-copy')
   if (linkBtn) {
     const url = `${location.origin}/discover/${linkBtn.dataset.linkId}`
     navigator.clipboard.writeText(url).catch(() => {})
@@ -436,7 +436,7 @@ document.getElementById('discover-cards').addEventListener('click', e => {
     return
   }
 
-  const tagBtn = e.target.closest('.discover-tag')
+  const tagBtn = event.target.closest('.discover-tag')
   if (tagBtn) {
     const tag = tagBtn.dataset.tag
     if (activeTags.has(tag)) activeTags.delete(tag)
@@ -445,30 +445,30 @@ document.getElementById('discover-cards').addEventListener('click', e => {
     return
   }
 
-  const titleLink = e.target.closest('.discover-card-title')
+  const titleLink = event.target.closest('.discover-card-title')
   if (titleLink) {
-    e.preventDefault()
+    event.preventDefault()
     titleLink.blur()
     const id = titleLink.closest('.discover-card').dataset.id
     openDrawer(id)
   }
 })
 
-document.getElementById('btn-rss-playlist').addEventListener('click', (e) => {
-  e.preventDefault()
-  handleRssCopy(e.currentTarget, e.currentTarget.dataset.rssId || playlistEntry?.id)
+document.getElementById('btn-rss-playlist').addEventListener('click', (event) => {
+  event.preventDefault()
+  handleRssCopy(event.currentTarget, event.currentTarget.dataset.rssId || playlistEntry?.id)
 })
 
-document.getElementById('playlist-tags').addEventListener('click', e => {
-  const btn = e.target.closest('.discover-tag')
+document.getElementById('playlist-tags').addEventListener('click', event => {
+  const btn = event.target.closest('.discover-tag')
   if (!btn) return
   const tag = btn.dataset.tag
   history.pushState({}, '', `/filters?tag=${encodeURIComponent(tag)}`)
   loadBrowse()
 })
 
-document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && activeDrawerId) closeDrawer()
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && activeDrawerId) closeDrawer()
 })
 
 window.addEventListener('popstate', route)

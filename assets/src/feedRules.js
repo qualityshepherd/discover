@@ -1,22 +1,22 @@
-const decodeEntity = (_, e) => {
-  const n = e.toLowerCase()
-  if (n === 'amp') return '&'
-  if (n === 'lt') return '<'
-  if (n === 'gt') return '>'
-  if (n === 'quot') return '"'
-  if (n === 'apos' || n === '#39') return "'"
-  if (n === 'nbsp' || n === '#160') return ' '
-  if (e[0] === '#') {
-    const code = e[1] === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)
+const decodeEntity = (_, entity) => {
+  const lower = entity.toLowerCase()
+  if (lower === 'amp') return '&'
+  if (lower === 'lt') return '<'
+  if (lower === 'gt') return '>'
+  if (lower === 'quot') return '"'
+  if (lower === 'apos' || lower === '#39') return "'"
+  if (lower === 'nbsp' || lower === '#160') return ' '
+  if (entity[0] === '#') {
+    const code = entity[1] === 'x' ? parseInt(entity.slice(2), 16) : parseInt(entity.slice(1), 10)
     return isNaN(code) ? '' : String.fromCharCode(code)
   }
   return ''
 }
 
 const decodeEntities = (str) => {
-  let s = str.replace(/&([a-z#0-9]+);/gi, decodeEntity)
-  s = s.replace(/&([a-z#0-9]+);/gi, decodeEntity)
-  return s
+  let decoded = str.replace(/&([a-z#0-9]+);/gi, decodeEntity)
+  decoded = decoded.replace(/&([a-z#0-9]+);/gi, decodeEntity)
+  return decoded
 }
 
 // quoted attribute values are skipped whole: wordpress puts escaped html in
@@ -68,11 +68,11 @@ const linkifyImages = (str) => {
 
 const isWhitelistedEmbed = (src) => {
   try {
-    const u = new URL(src)
-    const h = u.hostname
-    if (h === 'youtube.com' || h === 'www.youtube.com') return true
-    if (h === 'player.vimeo.com' || h === 'vimeo.com') return true
-    if (u.pathname.startsWith('/videos/embed/')) return true // PeerTube
+    const parsed = new URL(src)
+    const host = parsed.hostname
+    if (host === 'youtube.com' || host === 'www.youtube.com') return true
+    if (host === 'player.vimeo.com' || host === 'vimeo.com') return true
+    if (parsed.pathname.startsWith('/videos/embed/')) return true // PeerTube
     return false
   } catch { return false }
 }
@@ -87,9 +87,9 @@ const youtubePoster = (src) => {
 export const embedToLazy = (html) => {
   if (!html) return ''
   return html.replace(/<iframe([^>]*)>[\s\S]*?<\/iframe>/gi, (_, attrs) => {
-    const m = attrs.match(/src=["']([^"']+)["']/i)
-    if (!m || !isWhitelistedEmbed(m[1])) return ''
-    const src = m[1]
+    const match = attrs.match(/src=["']([^"']+)["']/i)
+    if (!match || !isWhitelistedEmbed(match[1])) return ''
+    const src = match[1]
     const poster = youtubePoster(src)
     return `<div class="video-embed" data-src="${src}">
       ${poster ? `<img src="${poster}" alt="" loading="lazy">` : '<div class="video-embed-placeholder"></div>'}
@@ -98,7 +98,7 @@ export const embedToLazy = (html) => {
   })
 }
 
-export const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+export const escHtml = (text) => String(text ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]))
 
 // tags we rebuild, and the only attributes each keeps. anything else is
 // dropped and its text kept. rebuilt, not filtered: a blocklist missed
@@ -106,7 +106,7 @@ export const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '
 const KEEP = Object.fromEntries(
   ('p br hr div span wbr strong b em i s del sup sub small mark code pre kbd samp var ' +
   'blockquote q cite ul dl dt dd table thead tbody tfoot tr caption colgroup figure figcaption summary a')
-    .split(' ').map(t => [t, []]))
+    .split(' ').map(tag => [tag, []]))
 Object.assign(KEEP, {
   ol: ['start', 'reversed'],
   li: ['value'],
@@ -135,8 +135,8 @@ const rebuildTag = (close, rawName, attrStr, base) => {
   if (!allowed) return ''
   if (close) return VOID.has(name) ? '' : `</${name}>`
   const attrs = {}
-  for (const [, k, v1, v2, v3] of attrStr.matchAll(ATTR_RE)) {
-    const key = k.toLowerCase()
+  for (const [, attrName, v1, v2, v3] of attrStr.matchAll(ATTR_RE)) {
+    const key = attrName.toLowerCase()
     if (!(key in attrs)) attrs[key] = v1 ?? v2 ?? v3 ?? ''
   }
   const out = []
@@ -160,28 +160,28 @@ const rebuildTag = (close, rawName, attrStr, base) => {
 // real keeps its entities as written: its &lt;svg&gt; code sample is text
 const OURS_TAIL = /<(img|audio) [^>]*style="[^"]*margin-top:[^"]*"[^>]*>(<\/audio>)?$/
 const unescapeMarkup = (str) => {
-  let s = str
+  let text = str
   for (let i = 0; i < 2; i++) {
-    const body = s.replace(OURS_TAIL, '')
+    const body = text.replace(OURS_TAIL, '')
     if (/<[a-z/!]/i.test(body) || !/&(amp;)?lt;[a-z/!]/i.test(body)) break
-    s = s.replace(/&([a-z#0-9]+);/gi, decodeEntity)
+    text = text.replace(/&([a-z#0-9]+);/gi, decodeEntity)
   }
   // the rest (&#39;, &#32;, &amp;) is safe to decode, just never into < or >
-  return s.replace(/&([a-z#0-9]+);/gi, (m, e) => { const c = decodeEntity(m, e); return c === '<' || c === '>' ? m : c })
+  return text.replace(/&([a-z#0-9]+);/gi, (whole, entity) => { const char = decodeEntity(whole, entity); return char === '<' || char === '>' ? whole : char })
 }
 
 export const sanitizeContent = (str, base = null) => {
   if (!str) return ''
   const html = unescapeMarkup(str)
     .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<(script|style|noscript|template|textarea|title|xmp|object|iframe)\b[^>]*>[\s\S]*?<\/\1>/gi, m =>
-      /^<iframe/i.test(m) ? m.replace(/>[\s\S]*<\/iframe>$/i, '></iframe>') : '')
+    .replace(/<(script|style|noscript|template|textarea|title|xmp|object|iframe)\b[^>]*>[\s\S]*?<\/\1>/gi, whole =>
+      /^<iframe/i.test(whole) ? whole.replace(/>[\s\S]*<\/iframe>$/i, '></iframe>') : '')
   let out = ''
   let last = 0
-  for (const m of html.matchAll(TAG_RE)) {
-    out += html.slice(last, m.index).replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    out += rebuildTag(m[1], m[2], m[3], base)
-    last = m.index + m[0].length
+  for (const match of html.matchAll(TAG_RE)) {
+    out += html.slice(last, match.index).replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    out += rebuildTag(match[1], match[2], match[3], base)
+    last = match.index + match[0].length
   }
   out += html.slice(last).replace(/</g, '&lt;').replace(/>/g, '&gt;')
   return linkifyImages(out)
@@ -193,15 +193,15 @@ const SKIP_HASHTAGS = /(<a\b[\s\S]*?<\/a>|<(pre|code)\b[\s\S]*?<\/\2>|<[^>]*>)/i
 // rss <author> is "email (Name)"; show the name, never the address
 const EMAIL = /\S+@\S+\.\S+/
 export const authorName = (author) => {
-  const a = (author || '').trim()
-  const paren = a.match(/^\S+@\S+\s*\((.+)\)$/)
+  const name = (author || '').trim()
+  const paren = name.match(/^\S+@\S+\s*\((.+)\)$/)
   if (paren) return paren[1].trim()
-  return EMAIL.test(a) ? '' : a
+  return EMAIL.test(name) ? '' : name
 }
 
 // "author · feed", once when they're the same name. FossilHuntress and
 // FOSSIL HUNTRESS count as the same
-const bare = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+const bare = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
 export const sourceLabel = (author, feedTitle) => {
   const name = authorName(author)
   if (!name) return feedTitle || ''
@@ -241,8 +241,8 @@ export const extractFirstImage = (html, base = null) => {
   if (!html) return ''
   const decoded = decodeEntities(html)
   // first image that resolves; relative ones are skipped when there's no base
-  for (const m of decoded.matchAll(/<img\b(?:[^>"']|"[^"]*"|'[^']*')*?\ssrc=["']([^"']+)["']/gi)) {
-    const src = safeHref(m[1], base)
+  for (const match of decoded.matchAll(/<img\b(?:[^>"']|"[^"]*"|'[^']*')*?\ssrc=["']([^"']+)["']/gi)) {
+    const src = safeHref(match[1], base)
     if (src) return src
   }
   return ''

@@ -12,7 +12,7 @@ export const feedDomain = (url) => {
 
 const thumbPlaceholder = (label) => {
   const letter = (label || '?')[0].toUpperCase()
-  const hue = [...(label || '')].reduce((h, c) => h + c.charCodeAt(0), 0) % 360
+  const hue = [...(label || '')].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 360
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120"><rect width="120" height="120" fill="hsl(${hue},25%,22%)"/><text x="60" y="78" font-size="56" font-family="sans-serif" fill="hsl(${hue},40%,65%)" text-anchor="middle">${letter}</text></svg>`
   return `data:image/svg+xml,${encodeURIComponent(svg)}`
 }
@@ -44,7 +44,7 @@ export const feedsItemTemplate = (item) => {
 
   const sourceName = escHtml(sourceLabel(item.author, item.feed?.title || domain))
   const playlistBadge = item.playlists?.length
-    ? item.playlists.map(p => `<a class="feed-playlist-badge" href="/discover/${escHtml(p.slug || p.id)}">${escHtml(p.title)}</a>`).join('')
+    ? item.playlists.map(playlist => `<a class="feed-playlist-badge" href="/discover/${escHtml(playlist.slug || playlist.id)}">${escHtml(playlist.title)}</a>`).join('')
     : (item.fromPlaylist && item.fromPlaylistId
         ? `<a class="feed-playlist-badge" href="/discover/${escHtml(item.fromPlaylistSlug || item.fromPlaylistId)}">in: ${escHtml(item.fromPlaylist)}</a>`
         : '')

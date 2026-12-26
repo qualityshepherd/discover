@@ -7,7 +7,7 @@ import { computeFrequency, readLimitedText, feedInfo, trimPosts, fetchSource, fe
 
 // computeFrequency
 
-const daysAgo = (n) => new Date(Date.now() - n * 24 * 60 * 60 * 1000).toISOString()
+const daysAgo = (days) => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString()
 
 test('computeFrequency: no posts returns null', t => {
   t.is(computeFrequency([]), null)
@@ -76,7 +76,7 @@ test('feedInfo: language and generator from the channel, not the items', t => {
 // trimPosts: keep the newest 20 by date, not the first 20 in feed order
 
 const DAY_MS = 86400000
-const dated = (n, i) => ({ url: `https://x.test/${i}`, date: new Date(Date.now() - (n - i) * DAY_MS).toISOString() })
+const dated = (total, i) => ({ url: `https://x.test/${i}`, date: new Date(Date.now() - (total - i) * DAY_MS).toISOString() })
 
 test('trimPosts: keeps the newest 20 when the feed lists oldest first', t => {
   const oldestFirst = Array.from({ length: 25 }, (_, i) => dated(25, i))
@@ -88,15 +88,15 @@ test('trimPosts: keeps the newest 20 when the feed lists oldest first', t => {
 
 test('trimPosts: undated posts go after dated ones, in feed order', t => {
   const kept = trimPosts([{ url: 'a', date: '' }, dated(2, 0), { url: 'b', date: '' }, dated(2, 1)])
-  t.deepEqual(kept.map(p => p.url), ['https://x.test/1', 'https://x.test/0', 'a', 'b'])
+  t.deepEqual(kept.map(post => post.url), ['https://x.test/1', 'https://x.test/0', 'a', 'b'])
 })
 
 // a real feed over real http on localhost
 
-const DAY_AGO = (d) => new Date(Date.now() - d * DAY_MS).toUTCString()
-const FEED = (n) => `<?xml version="1.0"?><rss version="2.0"><channel><title>Local</title>
-${Array.from({ length: n }, (_, i) => `<item><title>p${i}</title><link>https://local.test/p${i}</link>
-<pubDate>${DAY_AGO(n - i)}</pubDate><category>music</category><description>hi</description></item>`).join('')}
+const DAY_AGO = (days) => new Date(Date.now() - days * DAY_MS).toUTCString()
+const FEED = (count) => `<?xml version="1.0"?><rss version="2.0"><channel><title>Local</title>
+${Array.from({ length: count }, (_, i) => `<item><title>p${i}</title><link>https://local.test/p${i}</link>
+<pubDate>${DAY_AGO(count - i)}</pubDate><category>music</category><description>hi</description></item>`).join('')}
 </channel></rss>`
 
 const serve = async (body) => {
@@ -130,7 +130,7 @@ test('fetchAndSaveSource: saves post tags so tag pages see it right away', async
   try {
     await fetchAndSaveSource(db, feed.url)
     const tagged = rows(db, 'SELECT post_url FROM post_tags WHERE tag = ? ORDER BY post_url', 'music')
-    t.deepEqual(tagged.map(r => r.post_url), ['https://local.test/p0', 'https://local.test/p1', 'https://local.test/p2'])
+    t.deepEqual(tagged.map(row => row.post_url), ['https://local.test/p0', 'https://local.test/p1', 'https://local.test/p2'])
   } finally { feed.close() }
 })
 

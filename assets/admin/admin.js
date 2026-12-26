@@ -26,7 +26,7 @@ window.addEventListener('hashchange', route)
 const VIEWS = ['view-login', 'view-discover', 'view-curate', 'view-settings']
 const NAV_IDS = ['nav-home', 'nav-discover', 'nav-curate', 'nav-settings']
 
-const showView = (id) => { VIEWS.forEach(v => $(v).classList.add('hidden')); $(id).classList.remove('hidden') }
+const showView = (id) => { VIEWS.forEach(view => $(view).classList.add('hidden')); $(id).classList.remove('hidden') }
 const showNav = () => NAV_IDS.forEach(id => $(id).classList.remove('hidden'))
 const hideNav = () => [...NAV_IDS, 'nav-user'].forEach(id => $(id).classList.add('hidden'))
 
@@ -74,7 +74,7 @@ const login = async (passphrase) => {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ pubkey, challenge, sig })
-  }).then(r => r.json())
+  }).then(response => response.json())
   if (res.error) throw new Error('invalid passphrase')
   setToken(res.token)
   localStorage.setItem('discover_pubkey', pubkey)
@@ -103,7 +103,7 @@ $('btn-derive').addEventListener('click', async () => {
 $('btn-login').addEventListener('click', async () => {
   const passphrase = $('login-passphrase').value.trim()
   if (!passphrase) return
-  try { await login(passphrase); location.hash = '#discover' } catch (e) { showError('login-error', e.message) }
+  try { await login(passphrase); location.hash = '#discover' } catch (error) { showError('login-error', error.message) }
 })
 
 $('btn-backup').addEventListener('click', async () => {
@@ -113,11 +113,11 @@ $('btn-backup').addEventListener('click', async () => {
     const res = await fetch('/api/discover/admin/backup', { headers: { Authorization: `Bearer ${getToken()}` } })
     if (!res.ok) { status.textContent = 'failed'; return }
     const blob = await res.blob()
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(blob)
-    a.download = `discover-backup-${new Date().toISOString().slice(0, 10)}.json`
-    a.click()
-    URL.revokeObjectURL(a.href)
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(blob)
+    link.download = `discover-backup-${new Date().toISOString().slice(0, 10)}.json`
+    link.click()
+    URL.revokeObjectURL(link.href)
     status.textContent = 'done'
     setTimeout(() => { status.textContent = '' }, 3000)
   } catch { status.textContent = 'something went wrong' }

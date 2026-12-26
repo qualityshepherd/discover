@@ -38,7 +38,7 @@ export const handleAuth = async (req, env) => {
   if (method === 'GET' && path === '/api/challenge') {
     const buf = new Uint8Array(32)
     crypto.getRandomValues(buf)
-    const challenge = Array.from(buf).map(b => b.toString(16).padStart(2, '0')).join('')
+    const challenge = Array.from(buf).map(byte => byte.toString(16).padStart(2, '0')).join('')
     return json({ challenge, configured: !!env.OWNER })
   }
 

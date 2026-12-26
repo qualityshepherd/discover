@@ -1,8 +1,8 @@
 export const makeId = (url) => {
-  const s = String(url).replace(/\/+$/, '')
-  let h = 0
-  for (let i = 0; i < s.length; i++) h = Math.imul(31, h) + s.charCodeAt(i) | 0
-  return Math.abs(h).toString(36)
+  const clean = String(url).replace(/\/+$/, '')
+  let hash = 0
+  for (let i = 0; i < clean.length; i++) hash = Math.imul(31, hash) + clean.charCodeAt(i) | 0
+  return Math.abs(hash).toString(36)
 }
 
 const rowToSourceData = (row) => {
@@ -83,7 +83,7 @@ export const deleteSourceData = async (db, url) => {
 // All source URLs (lightweight — no JSON blobs)
 export const getAllSourceUrls = async (db) => {
   const rows = await db.prepare('SELECT url FROM sources').all()
-  return rows.results.map(r => r.url)
+  return rows.results.map(row => row.url)
 }
 
 // Fetch+frequency metadata for all sources in any feed — for cron stale check.
@@ -100,18 +100,18 @@ export const getStaleSourceMeta = async (db, { limit, all } = {}) => {
     ORDER BY s.last_fetched ASC${limit ? ' LIMIT ?' : ''}
   `
   const rows = await (limit ? db.prepare(sql).bind(limit) : db.prepare(sql)).all()
-  return rows.results.map(r => ({
-    url: r.url,
-    lastFetched: r.last_fetched || null,
-    frequency: r.frequency || null,
-    latestPostUrl: r.latest_post_url || null,
-    latestPostDate: r.latest_post_date || null,
-    image: r.image || null,
-    addedAt: r.added_at || null,
-    statusCode: r.status_code || null,
-    error: r.error || null,
-    hasPosts: !!r.has_posts,
-    mentionCount: r.mention_count || 0
+  return rows.results.map(row => ({
+    url: row.url,
+    lastFetched: row.last_fetched || null,
+    frequency: row.frequency || null,
+    latestPostUrl: row.latest_post_url || null,
+    latestPostDate: row.latest_post_date || null,
+    image: row.image || null,
+    addedAt: row.added_at || null,
+    statusCode: row.status_code || null,
+    error: row.error || null,
+    hasPosts: !!row.has_posts,
+    mentionCount: row.mention_count || 0
   }))
 }
 

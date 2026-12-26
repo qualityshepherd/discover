@@ -12,7 +12,7 @@ test('sourceOrder: the default list ignores staleness, failing then empty then a
     { url: 'https://empty.com', statusCode: 200, hasPosts: false },
     { url: 'https://broken.com', statusCode: 500 }
   ]
-  t.deepEqual([...sources].sort(sourceOrder).map(s => s.url), [
+  t.deepEqual([...sources].sort(sourceOrder).map(source => source.url), [
     'https://broken.com',
     'https://empty.com',
     'https://a.com',
@@ -27,7 +27,7 @@ test('quietOrder: longest dark first', t => {
     quiet('https://notthebe.ee', '2025-12-29'),
     quiet('https://bldgblog.com', '2026-03-22')
   ]
-  t.deepEqual([...sources].sort(quietOrder).map(s => s.url), [
+  t.deepEqual([...sources].sort(quietOrder).map(source => source.url), [
     'https://notthebe.ee',
     'https://bldgblog.com',
     'https://soleliu.com'
@@ -36,5 +36,5 @@ test('quietOrder: longest dark first', t => {
 
 test('quietOrder: no date sorts as the oldest', t => {
   const sources = [quiet('https://dated.com', '2026-01-01'), quiet('https://nodate.com', null)]
-  t.deepEqual([...sources].sort(quietOrder).map(s => s.url), ['https://nodate.com', 'https://dated.com'])
+  t.deepEqual([...sources].sort(quietOrder).map(source => source.url), ['https://nodate.com', 'https://dated.com'])
 })

@@ -12,8 +12,8 @@ export async function loadCronStatus () {
 const waitForCronOk = async (since) => {
   for (let i = 0; i < 60; i++) {
     await new Promise(resolve => setTimeout(resolve, 3000))
-    const s = await api('GET', '/api/discover/admin/status')
-    if (s.lastCronOk && new Date(s.lastCronOk).getTime() >= since) return s
+    const status = await api('GET', '/api/discover/admin/status')
+    if (status.lastCronOk && new Date(status.lastCronOk).getTime() >= since) return status
   }
   return null
 }
@@ -26,9 +26,9 @@ $('btn-dc-check').addEventListener('click', async () => {
 
   if (!all) {
     const frames = ['running.', 'running..', 'running...']
-    let f = 0
+    let frame = 0
     btn.textContent = frames[0]
-    const ticker = setInterval(() => { btn.textContent = frames[++f % frames.length] }, 400)
+    const ticker = setInterval(() => { btn.textContent = frames[++frame % frames.length] }, 400)
     const res = await api('POST', '/api/discover/admin/check', {})
     clearInterval(ticker)
     btn.textContent = 'run cron'
@@ -49,14 +49,14 @@ $('btn-dc-check').addEventListener('click', async () => {
     const triggeredAt = Date.now()
     const res = await api('POST', '/api/discover/admin/check', {})
     if (!res.ok) { clearInterval(spinTicker); status.textContent = 'failed'; break }
-    const s = await waitForCronOk(triggeredAt)
+    const cronState = await waitForCronOk(triggeredAt)
     clearInterval(spinTicker)
     btn.textContent = `${done} / ${total}`
-    if (!s) break
-    done += s.lastCronCount ?? 0
+    if (!cronState) break
+    done += cronState.lastCronCount ?? 0
     status.textContent = `${done} / ${total}`
     btn.textContent = `${done} / ${total}`
-    if (!s.lastCronCount) break
+    if (!cronState.lastCronCount) break
   }
 
   btn.textContent = 'run cron'

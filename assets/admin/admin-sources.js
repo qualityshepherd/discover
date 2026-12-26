@@ -5,18 +5,18 @@ import { sourceOrder, quietOrder } from './source-order.js'
 const DEAD_MS = 18 * 30.5 * 24 * 60 * 60 * 1000
 const fmtDate = (iso) => iso ? new Date(iso).toLocaleDateString('en', { month: 'short', year: 'numeric' }) : null
 
-const sourceStatusDot = (s) => {
-  if (!s.lastFetched) return '<span class="status-dot status-null" title="never fetched"></span>'
-  if (!s.statusCode) return `<span class="status-dot status-error" title="${escHtml(s.error || 'network error')} · ${timeAgo(s.lastFetched)}"></span>`
-  if (s.statusCode === 200 && s.frequency === 'inactive') {
-    const postDate = s.latestPostDate ? new Date(s.latestPostDate) : null
+const sourceStatusDot = (source) => {
+  if (!source.lastFetched) return '<span class="status-dot status-null" title="never fetched"></span>'
+  if (!source.statusCode) return `<span class="status-dot status-error" title="${escHtml(source.error || 'network error')} · ${timeAgo(source.lastFetched)}"></span>`
+  if (source.statusCode === 200 && source.frequency === 'inactive') {
+    const postDate = source.latestPostDate ? new Date(source.latestPostDate) : null
     const isDead = postDate && (Date.now() - postDate.getTime() > DEAD_MS)
-    const dateStr = fmtDate(s.latestPostDate) || 'unknown'
+    const dateStr = fmtDate(source.latestPostDate) || 'unknown'
     return `<span class="status-dot ${isDead ? 'status-dead' : 'status-inactive'}" title="inactive · last post ${dateStr}"></span>`
   }
-  const cls = s.statusCode === 200 ? 'status-ok' : s.statusCode < 500 ? 'status-warn' : 'status-error'
-  const ago = timeAgo(s.lastFetched)
-  const tip = s.statusCode === 200 ? (s.hasPosts ? `200 OK · ${ago}` : `200 — no posts · ${ago}`) : `${s.statusCode} · ${ago}`
+  const cls = source.statusCode === 200 ? 'status-ok' : source.statusCode < 500 ? 'status-warn' : 'status-error'
+  const ago = timeAgo(source.lastFetched)
+  const tip = source.statusCode === 200 ? (source.hasPosts ? `200 OK · ${ago}` : `200 — no posts · ${ago}`) : `${source.statusCode} · ${ago}`
   return `<span class="status-dot ${cls}" title="${tip}"></span>`
 }
 
@@ -26,37 +26,37 @@ export async function renderDcSources () {
   if (!el) return
   const countEl = $('dc-sources-count')
   if (countEl) {
-    const failed = sources.filter(s => s.statusCode !== 200).length
+    const failed = sources.filter(source => source.statusCode !== 200).length
     countEl.textContent = sources.length ? `(${sources.length}${failed ? ` · ${failed} failed` : ''})` : ''
   }
   if (!Array.isArray(sources) || !sources.length) { el.innerHTML = '<p class="muted">no sources yet — run refresh feeds.</p>'; return }
   const urlToMixes = {}
-  playlists().forEach(e => (e.sources || []).forEach(url => {
+  playlists().forEach(playlist => (playlist.sources || []).forEach(url => {
     if (!urlToMixes[url]) urlToMixes[url] = []
-    urlToMixes[url].push(e)
+    urlToMixes[url].push(playlist)
   }))
   const sorted = [...sources].sort(sourceOrder)
-  const playlistOptions = [...playlists()].sort((a, b) => a.title.localeCompare(b.title)).map(e => `<option value="${escHtml(e.id)}">${escHtml(e.title)}</option>`).join('')
+  const playlistOptions = [...playlists()].sort((a, b) => a.title.localeCompare(b.title)).map(playlist => `<option value="${escHtml(playlist.id)}">${escHtml(playlist.title)}</option>`).join('')
 
-  el.innerHTML = sorted.map(s => {
-    const playlists = urlToMixes[s.url] || []
-    const badgesHtml = playlists.map(m =>
-      `<span class="dc-mix-badge" data-url="${escHtml(s.url)}" data-id="${escHtml(m.id)}" data-title="${escHtml(m.title)}">${escHtml(m.title)}<button class="dc-mix-remove" aria-label="Remove from ${escHtml(m.title)}">✕</button></span>`
+  el.innerHTML = sorted.map(source => {
+    const playlists = urlToMixes[source.url] || []
+    const badgesHtml = playlists.map(playlist =>
+      `<span class="dc-mix-badge" data-url="${escHtml(source.url)}" data-id="${escHtml(playlist.id)}" data-title="${escHtml(playlist.title)}">${escHtml(playlist.title)}<button class="dc-mix-remove" aria-label="Remove from ${escHtml(playlist.title)}">✕</button></span>`
     ).join('')
-    return `<div class="post-row dc-source-row" data-url="${escHtml(s.url)}">
-      ${sourceStatusDot(s)}
+    return `<div class="post-row dc-source-row" data-url="${escHtml(source.url)}">
+      ${sourceStatusDot(source)}
       <div class="post-row-title truncate" style="flex:1;min-width:0">
-        <button class="dc-source-edit truncate" data-url="${escHtml(s.url)}" title="${escHtml(s.url)}">${escHtml(s.url)}</button>
+        <button class="dc-source-edit truncate" data-url="${escHtml(source.url)}" title="${escHtml(source.url)}">${escHtml(source.url)}</button>
       </div>
       <div class="dc-source-mixes" style="flex-shrink:0;max-width:200px;display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end">${badgesHtml}</div>
-      <select class="dc-source-add-playlist" data-url="${escHtml(s.url)}" title="Add to playlist">
+      <select class="dc-source-add-playlist" data-url="${escHtml(source.url)}" title="Add to playlist">
         <option value="">+ playlist</option>
         ${playlistOptions}
       </select>
       <div class="post-row-actions">
-        <a href="${escHtml(s.url)}" target="_blank" rel="noopener" class="icon-btn" aria-label="Open feed">${ICON_EXTERNAL}</a>
-        <button class="icon-btn dc-source-refresh" data-url="${escHtml(s.url)}" aria-label="Refresh source" title="Refresh · ${s.lastFetched ? timeAgo(s.lastFetched) : 'never fetched'}">${ICON_REFRESH}</button>
-        <button class="icon-btn danger dc-source-delete" data-url="${escHtml(s.url)}" aria-label="Delete source">${ICON_TRASH}</button>
+        <a href="${escHtml(source.url)}" target="_blank" rel="noopener" class="icon-btn" aria-label="Open feed">${ICON_EXTERNAL}</a>
+        <button class="icon-btn dc-source-refresh" data-url="${escHtml(source.url)}" aria-label="Refresh source" title="Refresh · ${source.lastFetched ? timeAgo(source.lastFetched) : 'never fetched'}">${ICON_REFRESH}</button>
+        <button class="icon-btn danger dc-source-delete" data-url="${escHtml(source.url)}" aria-label="Delete source">${ICON_TRASH}</button>
       </div>
     </div>`
   }).join('')
@@ -126,9 +126,9 @@ export async function renderDcSources () {
         if (res.error) { alert(res.error); input.replaceWith(btn); return }
         await renderDcEntries()
       }
-      input.addEventListener('keydown', e => {
-        if (e.key === 'Enter') { e.preventDefault(); save() }
-        if (e.key === 'Escape') { done = true; input.replaceWith(btn) }
+      input.addEventListener('keydown', event => {
+        if (event.key === 'Enter') { event.preventDefault(); save() }
+        if (event.key === 'Escape') { done = true; input.replaceWith(btn) }
       })
       input.addEventListener('blur', save)
     })
@@ -139,18 +139,18 @@ export async function renderDcSources () {
     // rebuilt every render, so keep the pick (and the "no playlist" option)
     const picked = playlistFilterEl.value
     playlistFilterEl.innerHTML = '<option value="">all playlists</option><option value="__none__">no playlist</option>' +
-      [...playlists()].sort((a, b) => a.title.localeCompare(b.title)).map(e => `<option value="${escHtml(e.id)}">${escHtml(e.title)}</option>`).join('')
-    playlistFilterEl.value = [...playlistFilterEl.options].some(o => o.value === picked) ? picked : ''
+      [...playlists()].sort((a, b) => a.title.localeCompare(b.title)).map(playlist => `<option value="${escHtml(playlist.id)}">${escHtml(playlist.title)}</option>`).join('')
+    playlistFilterEl.value = [...playlistFilterEl.options].some(option => option.value === picked) ? picked : ''
   }
 
   const applySourceFilters = () => {
-    const q = ($('dc-sources-search')?.value || '').toLowerCase()
+    const query = ($('dc-sources-search')?.value || '').toLowerCase()
     const pid = $('dc-sources-filter-playlist')?.value || ''
     const status = $('dc-sources-filter-status')?.value || ''
     el.querySelectorAll('.dc-source-row').forEach(row => {
       const url = row.querySelector('.dc-source-edit')?.dataset.url || ''
-      const matchQ = !q || url.toLowerCase().includes(q)
-      const matchP = !pid || (pid === '__none__' ? !(urlToMixes[url] || []).length : (urlToMixes[url] || []).some(m => m.id === pid))
+      const matchQ = !query || url.toLowerCase().includes(query)
+      const matchP = !pid || (pid === '__none__' ? !(urlToMixes[url] || []).length : (urlToMixes[url] || []).some(playlist => playlist.id === pid))
       const dot = row.querySelector('.status-dot')
       const cls = dot?.className || ''
       const matchS = !status ||
@@ -164,8 +164,8 @@ export async function renderDcSources () {
     })
     // stale/dead read oldest first; every other view keeps the default order
     const order = status === 'inactive' || status === 'dead' ? [...sources].sort(quietOrder) : sorted
-    const rows = new Map([...el.querySelectorAll('.dc-source-row')].map(r => [r.dataset.url, r]))
-    order.forEach(s => { const r = rows.get(s.url); if (r) el.appendChild(r) })
+    const rows = new Map([...el.querySelectorAll('.dc-source-row')].map(row => [row.dataset.url, row]))
+    order.forEach(source => { const row = rows.get(source.url); if (row) el.appendChild(row) })
   }
 
   const searchEl = $('dc-sources-search')
@@ -198,4 +198,4 @@ $('btn-dc-add-source').addEventListener('click', async () => {
   await renderDcEntries()
 })
 
-$('dc-source-url').addEventListener('keydown', e => { if (e.key === 'Enter') $('btn-dc-add-source').click() })
+$('dc-source-url').addEventListener('keydown', event => { if (event.key === 'Enter') $('btn-dc-add-source').click() })

@@ -55,33 +55,33 @@ test('isRateLimited: expired window is not limited even at max', t => {
 
 // incrementAttempt
 test('incrementAttempt: first attempt returns count 1', t => {
-  const r = incrementAttempt(null, Date.now(), 60000)
-  t.is(r.count, 1)
+  const record = incrementAttempt(null, Date.now(), 60000)
+  t.is(record.count, 1)
 })
 
 test('incrementAttempt: subsequent attempt increments count', t => {
   const now = Date.now()
-  const r = incrementAttempt({ count: 2, resetAt: now + 60000 }, now, 60000)
-  t.is(r.count, 3)
+  const record = incrementAttempt({ count: 2, resetAt: now + 60000 }, now, 60000)
+  t.is(record.count, 3)
 })
 
 test('incrementAttempt: expired window resets count to 1', t => {
   const now = Date.now()
-  const r = incrementAttempt({ count: 5, resetAt: now - 1 }, now, 60000)
-  t.is(r.count, 1)
+  const record = incrementAttempt({ count: 5, resetAt: now - 1 }, now, 60000)
+  t.is(record.count, 1)
 })
 
 test('incrementAttempt: new window sets future resetAt', t => {
   const now = Date.now()
-  const r = incrementAttempt(null, now, 60000)
-  t.ok(r.resetAt > now)
+  const record = incrementAttempt(null, now, 60000)
+  t.ok(record.resetAt > now)
 })
 
 test('incrementAttempt: existing window preserves resetAt', t => {
   const now = Date.now()
   const resetAt = now + 50000
-  const r = incrementAttempt({ count: 1, resetAt }, now, 60000)
-  t.is(r.resetAt, resetAt)
+  const record = incrementAttempt({ count: 1, resetAt }, now, 60000)
+  t.is(record.resetAt, resetAt)
 })
 
 // scorePassphrase (from keys.js)
@@ -99,13 +99,13 @@ test('scorePassphrase: returns flavor string', t => {
 
 // makeSession (from keys.js)
 test('makeSession: returns token and expires', t => {
-  const s = makeSession()
-  t.ok(typeof s.token === 'string' && s.token.length > 0)
-  t.ok(s.expires > Date.now())
+  const session = makeSession()
+  t.ok(typeof session.token === 'string' && session.token.length > 0)
+  t.ok(session.expires > Date.now())
 })
 
 test('makeSession: default TTL is ~7 days', t => {
-  const s = makeSession()
+  const session = makeSession()
   const sevenDays = 7 * 24 * 60 * 60 * 1000
-  t.ok(s.expires > Date.now() + sevenDays - 5000)
+  t.ok(session.expires > Date.now() + sevenDays - 5000)
 })

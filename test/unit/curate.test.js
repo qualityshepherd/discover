@@ -56,31 +56,31 @@ test('buildCurateCandidates: skips domains already in sourceUrls', async t => {
   const db = await seedDb()
   const freshData = makeFreshData([['https://source.com/feed', ['https://known.com/some-post']]])
   await buildCurateCandidates(db, ['https://known.com/feed'], freshData)
-  t.falsy((await getCandidates(db)).find(c => c.domain === 'known.com'))
+  t.falsy((await getCandidates(db)).find(candidate => candidate.domain === 'known.com'))
 })
 
 test('buildCurateCandidates: skips dismissed domains', async t => {
   const db = await seedDb({ dismissed: ['dismissed.com'] })
   await buildCurateCandidates(db, [], makeFreshData([['https://source.com/feed', ['https://dismissed.com/post']]]))
-  t.falsy((await getCandidates(db)).find(c => c.domain === 'dismissed.com'))
+  t.falsy((await getCandidates(db)).find(candidate => candidate.domain === 'dismissed.com'))
 })
 
 test('buildCurateCandidates: skips video domains', async t => {
   const db = await seedDb()
   await buildCurateCandidates(db, [], makeFreshData([['https://source.com/feed', ['https://youtube.com/watch?v=123']]]))
-  t.falsy((await getCandidates(db)).find(c => c.domain === 'youtube.com'))
+  t.falsy((await getCandidates(db)).find(candidate => candidate.domain === 'youtube.com'))
 })
 
 test('buildCurateCandidates: skips social/noise domains', async t => {
   const db = await seedDb()
   await buildCurateCandidates(db, [], makeFreshData([['https://source.com/feed', ['https://twitter.com/user', 'https://reddit.com/r/foo']]]))
-  t.falsy((await getCandidates(db)).find(c => c.domain === 'twitter.com' || c.domain === 'reddit.com'))
+  t.falsy((await getCandidates(db)).find(candidate => candidate.domain === 'twitter.com' || candidate.domain === 'reddit.com'))
 })
 
 test('buildCurateCandidates: skips self-links', async t => {
   const db = await seedDb()
   await buildCurateCandidates(db, [], makeFreshData([['https://source.com/feed', ['https://source.com/other-post']]]))
-  t.falsy((await getCandidates(db)).find(c => c.domain === 'source.com'))
+  t.falsy((await getCandidates(db)).find(candidate => candidate.domain === 'source.com'))
 })
 
 test('buildCurateCandidates: the bare domain of a curated subdomain is the same blog', async t => {
@@ -109,7 +109,7 @@ test('buildCurateCandidates: a blog with a feed goes to candidates, found where 
   await withWeb({ newblog: GOOD }, async web => {
     const db = await seedDb()
     await buildCurateCandidates(db, [], makeFreshData([['https://source.com/feed', [web.post('newblog', 'x')]]]))
-    const entry = (await getCandidates(db)).find(c => c.domain === host('newblog'))
+    const entry = (await getCandidates(db)).find(candidate => candidate.domain === host('newblog'))
     t.is(entry.feedUrl, web.feed('newblog'))
     t.is(entry.rejected, null)
   })
@@ -124,7 +124,7 @@ test('buildCurateCandidates: scores by source diversity', async t => {
       ['https://c.com/feed', [web.post('target', 'x')]]
     ])
     await buildCurateCandidates(db, [], freshData)
-    const entry = (await getCandidates(db)).find(c => c.domain === host('target'))
+    const entry = (await getCandidates(db)).find(candidate => candidate.domain === host('target'))
     t.is(entry.score, 3)
     t.is(entry.sources.length, 3)
   })
@@ -150,7 +150,7 @@ test('buildCurateCandidates: updates score for existing candidate', async t => {
       ['https://new2.com/feed', [web.post('known', 'x')]]
     ]))
     // old.com from an earlier scan plus new1 and new2 now - votes add up
-    t.is((await getCandidates(db)).find(c => c.domain === host('known')).score, 3)
+    t.is((await getCandidates(db)).find(candidate => candidate.domain === host('known')).score, 3)
     t.is(web.hits.length, 0)
   })
 })
@@ -166,8 +166,8 @@ test('buildCurateCandidates: a failed probe is remembered, so the next domain ge
     await buildCurateCandidates(db, [], freshData)
     // first run burns 3 domains, second run reaches the 4th
     t.is(visited(web).length, 4)
-    const found = (await getCandidates(db)).filter(c => c.feedUrl)
-    t.deepEqual(found.map(c => c.domain), [host('delta')])
+    const found = (await getCandidates(db)).filter(candidate => candidate.feedUrl)
+    t.deepEqual(found.map(candidate => candidate.domain), [host('delta')])
   })
 })
 
@@ -176,7 +176,7 @@ test('buildCurateCandidates: failed probes retry after a month', async t => {
     const old = new Date(Date.now() - 31 * DAY).toISOString()
     const db = await seedDb({ candidates: [{ domain: host('late'), score: 2, sources: [], probedAt: old, feedUrl: null }] })
     await buildCurateCandidates(db, [], twoVotes(web.post('late', 'x')))
-    t.is((await getCandidates(db)).find(c => c.domain === host('late')).feedUrl, web.feed('late'))
+    t.is((await getCandidates(db)).find(candidate => candidate.domain === host('late')).feedUrl, web.feed('late'))
   })
 })
 
@@ -196,7 +196,7 @@ test('buildCurateCandidates: votes add up across scans that never overlap', asyn
     const db = await seedDb()
     await buildCurateCandidates(db, [], makeFreshData([['https://a.com/feed', [web.post('quiet', 'x')]]]))
     await buildCurateCandidates(db, [], makeFreshData([['https://b.com/feed', [web.post('quiet', 'x')]]]))
-    t.is((await getCandidates(db)).find(c => c.domain === host('quiet')).score, 2)
+    t.is((await getCandidates(db)).find(candidate => candidate.domain === host('quiet')).score, 2)
   })
 })
 
@@ -218,7 +218,7 @@ test('buildCurateCandidates: one blog with two curated feeds is one vote', async
       ['https://manu.com/feed', [web.post('quiet', 'x')]],
       ['https://manu.com/podcast.xml', [web.post('quiet', 'x')]]
     ]))
-    t.is((await getCandidates(db)).find(c => c.domain === host('quiet')).score, 1)
+    t.is((await getCandidates(db)).find(candidate => candidate.domain === host('quiet')).score, 1)
   })
 })
 
@@ -229,7 +229,7 @@ test('buildCurateCandidates: blocking an existing candidate drops it', async t =
       candidates: [{ domain: 'gone.com', score: 2, sources: [], feedUrl: 'https://gone.com/feed' }]
     })
     await buildCurateCandidates(db, [], makeFreshData([['https://a.com/feed', [web.post('other', 'x')]]]))
-    t.ok(!(await getCandidates(db)).find(c => c.domain === 'gone.com'))
+    t.ok(!(await getCandidates(db)).find(candidate => candidate.domain === 'gone.com'))
   })
 })
 
@@ -266,7 +266,7 @@ test('buildCurateCandidates: stored rows that are now skip-listed get cleaned ou
       ]
     })
     await buildCurateCandidates(db, [], makeFreshData([['https://a.com/feed', [web.post('other', 'x')]]]))
-    const left = (await getCandidates(db)).map(c => c.domain)
+    const left = (await getCandidates(db)).map(candidate => candidate.domain)
     t.ok(!left.includes(''))
     t.ok(!left.includes('medium.com'))
   })
@@ -280,7 +280,7 @@ test('buildCurateCandidates: blogs sharing a feed host are separate votes', asyn
       ['https://feeds.feedburner.com/two', { siteUrl: 'https://two.blog/', posts: [makePost([web.post('quiet', 'b')])] }]
     ])
     await buildCurateCandidates(db, [...freshData.keys()], freshData)
-    const entry = (await getCandidates(db)).find(c => c.domain === host('quiet'))
+    const entry = (await getCandidates(db)).find(candidate => candidate.domain === host('quiet'))
     t.is(entry.score, 2)
     t.is(entry.sources.sort().join(), 'one.blog,two.blog')
   })
@@ -295,7 +295,7 @@ test('buildCurateCandidates: a curated blog on a feed host is not a candidate fo
       ['https://b.com/feed', { posts: [makePost(['https://mine.blog/post'])] }]
     ])
     await buildCurateCandidates(db, [...freshData.keys()], freshData)
-    t.ok(!(await getCandidates(db)).find(c => c.domain === 'mine.blog'))
+    t.ok(!(await getCandidates(db)).find(candidate => candidate.domain === 'mine.blog'))
   })
 })
 
@@ -325,7 +325,7 @@ test('buildCurateCandidates: a machine no is kept with its reason, not dropped',
   await withWeb({ teaser: TEASER }, async web => {
     const db = await seedDb()
     await buildCurateCandidates(db, [], twoVotes(web.post('teaser', 'x')))
-    const entry = (await getCandidates(db)).find(c => c.domain === host('teaser'))
+    const entry = (await getCandidates(db)).find(candidate => candidate.domain === host('teaser'))
     t.is(entry.rejected, 'truncated')
     t.is(entry.feedUrl, web.feed('teaser'))
   })
@@ -398,7 +398,7 @@ test('buildCurateCandidates: dismissing during a rebuild sticks', async t => {
     const db = await seedDb({ candidates: [{ domain: host('meh'), feedUrl: web.feed('meh'), score: 1, sources: ['a.com'], stats: { posts: 4 } }] })
     web.blogs.new = whileProbing(() => { saveCandidates(db, []); addDismissedDomain(db, host('meh')) })
     await buildCurateCandidates(db, [], makeFreshData([['https://a.com/feed', [web.post('meh', 'x'), web.post('new', 'y')]]]))
-    t.deepEqual((await getCandidates(db)).map(c => c.domain), [host('new')])
+    t.deepEqual((await getCandidates(db)).map(candidate => candidate.domain), [host('new')])
   })
 })
 
@@ -407,7 +407,7 @@ test('buildCurateCandidates: approving during a rebuild sticks', async t => {
     const db = await seedDb({ candidates: [{ domain: host('yes'), feedUrl: web.feed('yes'), score: 1, sources: ['a.com'], stats: { posts: 4 } }] })
     web.blogs.new = whileProbing(() => { saveCandidates(db, []) })
     await buildCurateCandidates(db, [], makeFreshData([['https://a.com/feed', [web.post('yes', 'x'), web.post('new', 'y')]]]))
-    t.deepEqual((await getCandidates(db)).map(c => c.domain), [host('new')])
+    t.deepEqual((await getCandidates(db)).map(candidate => candidate.domain), [host('new')])
   })
 })
 

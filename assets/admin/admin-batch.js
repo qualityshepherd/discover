@@ -15,7 +15,7 @@ const BATCH_STATUS_LABEL = {
 
 $('btn-dc-batch-validate').addEventListener('click', async () => {
   const btn = $('btn-dc-batch-validate')
-  const urls = $('dc-batch-urls').value.split('\n').map(l => l.trim()).filter(Boolean)
+  const urls = $('dc-batch-urls').value.split('\n').map(line => line.trim()).filter(Boolean)
   if (!urls.length) return
   btn.disabled = true
   btn.textContent = 'validating…'
@@ -24,17 +24,17 @@ $('btn-dc-batch-validate').addEventListener('click', async () => {
   btn.textContent = 'validate'
   const el = $('dc-batch-results')
   if (!Array.isArray(results)) { el.innerHTML = '<p class="muted">error</p>'; return }
-  el.innerHTML = results.map(r => {
-    const cls = r.status === 'valid' && !r.duplicateOf ? 'valid' : r.status === 'valid' || r.status === 'duplicate' || r.status === 'pending' ? 'pending-q' : 'error'
-    const label = r.duplicateOf ? `same blog as ${r.duplicateOf}` : BATCH_STATUS_LABEL[r.status] || r.status
-    const addBtn = r.status === 'valid'
-      ? `<button class="btn btn-sm dc-batch-add-pending" data-url="${escHtml(r.url)}" data-title="${escHtml(r.title || '')}">+ pending</button>`
+  el.innerHTML = results.map(result => {
+    const cls = result.status === 'valid' && !result.duplicateOf ? 'valid' : result.status === 'valid' || result.status === 'duplicate' || result.status === 'pending' ? 'pending-q' : 'error'
+    const label = result.duplicateOf ? `same blog as ${result.duplicateOf}` : BATCH_STATUS_LABEL[result.status] || result.status
+    const addBtn = result.status === 'valid'
+      ? `<button class="btn btn-sm dc-batch-add-pending" data-url="${escHtml(result.url)}" data-title="${escHtml(result.title || '')}">+ pending</button>`
       : ''
-    const addDirectBtn = r.status === 'valid'
-      ? `<button class="btn btn-sm btn-primary dc-batch-add-direct" data-url="${escHtml(r.url)}" data-title="${escHtml(r.title || '')}">add</button>`
+    const addDirectBtn = result.status === 'valid'
+      ? `<button class="btn btn-sm btn-primary dc-batch-add-direct" data-url="${escHtml(result.url)}" data-title="${escHtml(result.title || '')}">add</button>`
       : ''
     return `<div class="dc-batch-result">
-      <div class="dc-batch-url">${escHtml(r.url)}</div>
+      <div class="dc-batch-url">${escHtml(result.url)}</div>
       <span class="dc-batch-status ${cls}">${escHtml(label)}</span>
       ${addBtn}${addDirectBtn}
     </div>`

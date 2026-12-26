@@ -38,10 +38,10 @@ const sourcesFor = async (db, ids) => {
   const rows = []
   for (let i = 0; i < ids.length; i += 99) {
     const chunk = ids.slice(i, i + 99)
-    const r = await db.prepare(
+    const found = await db.prepare(
       `SELECT feed_id, source_url FROM feed_sources WHERE feed_id IN (${chunk.map(() => '?').join(',')}) ORDER BY added_at`
     ).bind(...chunk).all()
-    rows.push(...r.results)
+    rows.push(...found.results)
   }
   return groupSources(rows)
 }
@@ -51,7 +51,7 @@ export const getFeed = async (db, id) => {
   const row = await db.prepare('SELECT * FROM feeds WHERE id = ? OR slug = ?').bind(id, id).first()
   if (!row) return null
   const srcRows = await db.prepare('SELECT source_url FROM feed_sources WHERE feed_id = ? ORDER BY added_at').bind(row.id).all()
-  return rowToFeed(row, srcRows.results.map(r => r.source_url))
+  return rowToFeed(row, srcRows.results.map(row => row.source_url))
 }
 
 // unique slug from a title, -2/-3/... on collision. excludeId so editing a
@@ -59,13 +59,13 @@ export const getFeed = async (db, id) => {
 export const generateUniqueSlug = async (db, title, excludeId = null) => {
   const base = slugify(title)
   let slug = base
-  let n = 2
+  let suffix = 2
   while (true) {
     const row = excludeId
       ? await db.prepare('SELECT 1 FROM feeds WHERE slug = ? AND id != ?').bind(slug, excludeId).first()
       : await db.prepare('SELECT 1 FROM feeds WHERE slug = ?').bind(slug).first()
     if (!row) return slug
-    slug = `${base}-${n++}`
+    slug = `${base}-${suffix++}`
   }
 }
 
@@ -139,7 +139,7 @@ export const deletePlaylist = async (db, id) => {
 
 // Paginated + filtered feed list using keyset pagination.
 // cursor is base64-encoded { f, i, id } from the last row of the previous page.
-export const getFilteredFeeds = async (db, { tag, q, limit = 50, cursor } = {}) => {
+export const getFilteredFeeds = async (db, { tag, query, limit = 50, cursor } = {}) => {
   const where = ['EXISTS (SELECT 1 FROM feed_sources WHERE feed_id = f.id)']
   const params = []
 
@@ -148,10 +148,10 @@ export const getFilteredFeeds = async (db, { tag, q, limit = 50, cursor } = {}) 
     params.push(tag)
   }
 
-  if (q) {
-    const ftsQ = q.replace(/[^\w\s]/g, ' ').trim().split(/\s+/).filter(Boolean)
-      .map((t, i, a) => i === a.length - 1 ? t + '*' : t).join(' ')
-    const like = `%${q}%`
+  if (query) {
+    const ftsQ = query.replace(/[^\w\s]/g, ' ').trim().split(/\s+/).filter(Boolean)
+      .map((term, i, terms) => i === terms.length - 1 ? term + '*' : term).join(' ')
+    const like = `%${query}%`
     if (ftsQ) {
       where.push('(f.id IN (SELECT feed_id FROM feeds_fts WHERE feeds_fts MATCH ?) OR EXISTS (SELECT 1 FROM feed_sources fs2 WHERE fs2.feed_id = f.id AND LOWER(fs2.source_url) LIKE LOWER(?)))')
       params.push(ftsQ, like)
@@ -176,7 +176,7 @@ export const getFilteredFeeds = async (db, { tag, q, limit = 50, cursor } = {}) 
   const feedRows = rows.results.slice(0, limit)
   if (!feedRows.length) return { feeds: [], cursor: null }
 
-  const ids = feedRows.map(f => f.id)
+  const ids = feedRows.map(row => row.id)
   const byFeed = await sourcesFor(db, ids)
 
   const last = feedRows[feedRows.length - 1]
@@ -189,7 +189,7 @@ export const getTagCounts = async (db) => {
   const rows = await db.prepare(
     'SELECT jt.value AS tag, COUNT(*) AS count FROM feeds f, json_each(f.tags) jt GROUP BY jt.value ORDER BY count DESC, jt.value ASC'
   ).all()
-  return rows.results.map(r => ({ tag: r.tag, count: r.count }))
+  return rows.results.map(row => ({ tag: row.tag, count: row.count }))
 }
 
 // Latest post per source, ordered by date — for the /new view
@@ -205,11 +205,11 @@ export const getNewestSourcePosts = async (db) => {
   `).all()
   const seen = new Set()
   return rows.results
-    .filter(r => { if (seen.has(r.url)) return false; seen.add(r.url); return true })
-    .map(r => ({
-      url: r.url,
-      posts: JSON.parse(r.posts || '[]'),
-      playlist: { title: r.feed_title, id: r.playlist_id, slug: r.playlist_slug || null }
+    .filter(row => { if (seen.has(row.url)) return false; seen.add(row.url); return true })
+    .map(row => ({
+      url: row.url,
+      posts: JSON.parse(row.posts || '[]'),
+      playlist: { title: row.feed_title, id: row.playlist_id, slug: row.playlist_slug || null }
     }))
 }
 
@@ -222,9 +222,9 @@ export const getRandomSourcePosts = async (db) => {
     JOIN feeds f ON f.id = fs.feed_id
     WHERE s.has_posts = 1
   `).all()
-  return rows.results.map(r => ({
-    posts: JSON.parse(r.posts || '[]'),
-    playlist: { title: r.feed_title, id: r.feed_id, slug: r.feed_slug || null }
+  return rows.results.map(row => ({
+    posts: JSON.parse(row.posts || '[]'),
+    playlist: { title: row.feed_title, id: row.feed_id, slug: row.feed_slug || null }
   }))
 }
 
@@ -236,14 +236,14 @@ export const getFeedsBySourceUrl = async (db, url) => {
     WHERE fs.source_url = ?
   `).bind(url).all()
   if (!feedRows.results.length) return []
-  const ids = feedRows.results.map(f => f.id)
+  const ids = feedRows.results.map(row => row.id)
   const byFeed = await sourcesFor(db, ids)
   return feedRows.results.map(row => rowToFeed(row, byFeed[row.id] || []))
 }
 
 export const computeTags = (feeds) => {
   const counts = {}
-  for (const f of feeds) for (const tag of (f.tags || [])) counts[tag] = (counts[tag] || 0) + 1
+  for (const feed of feeds) for (const tag of (feed.tags || [])) counts[tag] = (counts[tag] || 0) + 1
   return Object.entries(counts)
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .map(([tag, count]) => ({ tag, count }))

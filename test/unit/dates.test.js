@@ -53,32 +53,32 @@ const seed = async () => {
     await savePostTags(db, url, posts)
   }
   // six days in a row covers weekdays whose letters sort out of time order
-  await store('https://rss.test/feed', rss([1, 2, 3, 4, 5, 6].map(d => [`d${d}`, ago(d).toUTCString()])))
+  await store('https://rss.test/feed', rss([1, 2, 3, 4, 5, 6].map(days => [`d${days}`, ago(days).toUTCString()])))
   await store('https://atom.test/feed', atom([['fresh', ago(0.5).toISOString()]]))
   await store('https://old.test/feed', rss([['stale', ago(60).toUTCString()]], 'old.test'))
   return db
 }
 
-const byTime = (posts) => [...posts].sort((a, b) => new Date(b.date) - new Date(a.date)).map(p => p.url)
+const byTime = (posts) => [...posts].sort((a, b) => new Date(b.date) - new Date(a.date)).map(post => post.url)
 
 test('getPostsByTag: newest first across rss and atom', async t => {
   const db = await seed()
   const posts = await getPostsByTag(db, 'music')
   t.is(posts[0].url, 'https://atom.test/fresh')
-  t.deepEqual(posts.map(p => p.url), byTime(posts))
+  t.deepEqual(posts.map(post => post.url), byTime(posts))
 })
 
 test('handleNew: rss posts older than 30 days are left out', async t => {
   const db = await seed()
   const res = await handleNew(db, new URL('https://discover.test/api/discover/new?limit=100'))
-  const urls = (await res.json()).posts.map(p => p.url)
+  const urls = (await res.json()).posts.map(post => post.url)
   t.ok(urls.includes('https://rss.test/d6'))
   t.ok(!urls.includes('https://old.test/stale'))
 })
 
 test('searchSources: freshest source first', async t => {
   const db = await seed()
-  const results = await searchSources(db, { q: 'test' })
+  const results = await searchSources(db, { query: 'test' })
   t.ok(JSON.stringify(results[0]).includes('atom.test'))
   t.ok(JSON.stringify(results.at(-1)).includes('old.test'))
 })

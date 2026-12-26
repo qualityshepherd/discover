@@ -58,8 +58,8 @@ test('feedStats: authors are counted once, ignoring case and blanks', t => {
 
 test('feedStats: link-backs are curated blogs it links to, not itself', t => {
   const extra = '<a href="https://www.friend.blog/p">f</a> <a href="https://x.com/self">s</a> <a href="https://stranger.com/">z</a>'
-  const s = feedStats(feedOf(goodPosts(3, { extra })), 'x.com', new Set(['friend.blog', 'x.com']))
-  t.deepEqual(s.linksBack, ['friend.blog'])
+  const stats = feedStats(feedOf(goodPosts(3, { extra })), 'x.com', new Set(['friend.blog', 'x.com']))
+  t.deepEqual(stats.linksBack, ['friend.blog'])
 })
 
 test('feedStats: substack shows up by generator or by domain', t => {
@@ -79,21 +79,21 @@ test('rejectReason: each hard no has its reason', t => {
   t.is(rejectReason(stats(goodPosts(4, { len: 50 }))), 'truncated')
   t.is(rejectReason(stats(goodPosts(4, { start: now - 200 * DAY }))), 'dead')
   t.is(rejectReason(stats(goodPosts(20, { every: 0.5 }))), 'mag')
-  const group = goodPosts(4).map((p, i) => ({ ...p, author: `writer${i}` }))
+  const group = goodPosts(4).map((post, i) => ({ ...post, author: `writer${i}` }))
   t.is(rejectReason(stats(group)), 'group')
   t.is(rejectReason(stats(goodPosts(), { language: 'de-DE' })), 'language')
   t.is(rejectReason(stats(goodPosts(), { language: 'en-US' })), null)
 })
 
 test('rejectReason: unknowns pass - no dates is not dead, no bylines is not a group', t => {
-  const posts = goodPosts(4).map(p => ({ content: p.content }))
+  const posts = goodPosts(4).map(post => ({ content: post.content }))
   t.is(rejectReason(feedStats(feedOf(posts), 'x.com')), null)
 })
 
 test('statsLine: the why behind a row', t => {
   const extra = '<a href="https://friend.blog/p">f</a>'
-  const s = feedStats(feedOf(goodPosts(4, { extra }), { generator: 'Substack' }), 'x.com', new Set(['friend.blog']))
-  t.is(statsLine(s), `${s.perMonth} posts/mo · 1 author · full text · links back to 1 · substack`)
+  const stats = feedStats(feedOf(goodPosts(4, { extra }), { generator: 'Substack' }), 'x.com', new Set(['friend.blog']))
+  t.is(statsLine(stats), `${stats.perMonth} posts/mo · 1 author · full text · links back to 1 · substack`)
   t.is(statsLine(null), '')
 })
 
@@ -109,7 +109,7 @@ test('topTags: most used first, filler dropped, a post counts a tag once', t => 
 })
 
 test('feedStats: carries the top tags so a candidate row can show them', t => {
-  const posts = goodPosts(3).map(p => ({ ...p, tags: ['music', 'folk'] }))
+  const posts = goodPosts(3).map(post => ({ ...post, tags: ['music', 'folk'] }))
   t.deepEqual(feedStats(feedOf(posts), 'x.com').topTags, ['folk', 'music'])
 })
 
@@ -137,8 +137,8 @@ test('consentSignals: boilerplate and prose are not signals', t => {
 })
 
 test('feedStats and statsLine: consent rides along, never rejects', t => {
-  const s = feedStats(feedOf(goodPosts(), { consent: ['noai', 'cc license'] }), 'x.com')
-  t.deepEqual(s.consent, ['noai', 'cc license'])
-  t.ok(statsLine(s).endsWith('noai, cc license'))
-  t.is(rejectReason(s), null)
+  const stats = feedStats(feedOf(goodPosts(), { consent: ['noai', 'cc license'] }), 'x.com')
+  t.deepEqual(stats.consent, ['noai', 'cc license'])
+  t.ok(statsLine(stats).endsWith('noai, cc license'))
+  t.is(rejectReason(stats), null)
 })

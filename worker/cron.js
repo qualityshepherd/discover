@@ -1,9 +1,8 @@
-import { getSourceData, getSourceDataBulk, saveSourceData, updateSourceMeta, getAllSourceUrls, getStaleSourceMeta } from './db-sources.js'
+import { getSourceDataBulk, getAllSourceUrls, getStaleSourceMeta } from './db-sources.js'
 import { getFeeds, saveFeed } from './db-feeds.js'
 import { getBlocked } from './db-moderation.js'
 import { getCronState, setCronState } from './db-auth.js'
-import { savePostTags } from './db-search.js'
-import { fetchSource, computeFrequency, findImage, applySourceDatas, trimPosts } from './fetch-source.js'
+import { fetchAndSaveSource, applySourceDatas } from './fetch-source.js'
 import { maybeBuildCurateCandidates } from './curate.js'
 
 // 15 feeds x 3 worst-case fetches = 45, leaving room for the curate probes
@@ -15,33 +14,16 @@ export const checkDiscoverFeeds = async (env) => {
   if (!allFeeds?.length) return { processed: 0, skipped: 0 }
 
   const sourceMetas = await getStaleSourceMeta(db, { limit: BATCH_SIZE })
-  const due = sourceMetas.map(m => ({ url: m.url, image: m.image }))
+  const due = sourceMetas.map(meta => meta.url)
 
   const freshData = new Map()
-  const now = Date.now()
-
-  for (const entry of due) {
-    const { url } = entry
-    const result = await fetchSource(url, env.DOMAIN_NAME)
-
-    if (result.posts) {
-      const frequency = computeFrequency(result.posts)
-      const image = findImage(result.posts) || entry.image || null
-      const posts = trimPosts(result.posts)
-      const data = { url, siteUrl: result.siteUrl || null, posts, image, frequency, title: posts[0]?.feed?.title || null, statusCode: result.statusCode, error: null, lastFetched: new Date(now).toISOString() }
-      await savePostTags(db, url, posts)
-      await saveSourceData(db, url, data)
-      freshData.set(url, data)
-    } else {
-      // fetch failed — update metadata only, leave posts untouched
-      await updateSourceMeta(db, url, { statusCode: result.statusCode ?? 0, error: result.error || null, lastFetched: new Date(now).toISOString() })
-      const existing = await getSourceData(db, url)
-      if (existing) freshData.set(url, existing)
-    }
+  for (const url of due) {
+    const { sourceData } = await fetchAndSaveSource(db, url, env.DOMAIN_NAME)
+    if (sourceData) freshData.set(url, sourceData)
   }
 
   // Recompute feeds that had sources updated OR have never been populated
-  const updatedUrls = new Set(due.map(d => d.url))
+  const updatedUrls = new Set(due)
   const needsUpdate = allFeeds.filter(f =>
     !f.previewPosts?.length ||
     (f.sources || []).some(s => updatedUrls.has(s))
@@ -59,7 +41,7 @@ export const checkDiscoverFeeds = async (env) => {
     const sourceDatas = (feed.sources || []).map(getSource)
     if (!sourceDatas.filter(Boolean).length) continue
     applySourceDatas(feed, sourceDatas, { keepOnEmpty: true })
-    feed.lastUpdated = new Date(now).toISOString()
+    feed.lastUpdated = new Date().toISOString()
     changedFeeds.push(feed)
   }
   // The cron only changes preview posts, cover image and frequency, so leave feed_sources and the FTS index alone

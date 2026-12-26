@@ -6,6 +6,7 @@ import { getCronState, setCronState } from './db-auth.js'
 import { feedStats, rejectReason, consentSignals } from './feed-stats.js'
 import { fetchSource, discoverUA } from './fetch-source.js'
 import { bareHost, blogDomain } from './utils.js'
+import { shuffle } from '../assets/src/shuffle.js'
 
 const VIDEO_DOMAINS = new Set(['youtube.com', 'youtu.be', 'vimeo.com', 'dailymotion.com', 'twitch.tv', 'rumble.com'])
 
@@ -173,14 +174,10 @@ export const buildCurateCandidates = async (db, sourceUrls, freshData, myDomain,
 
   if (!domainSources.size) return { probed: 0, passed: 0 }
 
-  const scored = [...domainSources.entries()]
-    .map(([domain, srcs]) => ({ domain, site: sites.get(domain), score: voters([...srcs]), sources: [...srcs] }))
   // shuffle then a stable sort, so ties come out random. in scan order one
   // prolific linker's list ate every probe turn
-  for (let i = scored.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [scored[i], scored[j]] = [scored[j], scored[i]]
-  }
+  const scored = shuffle([...domainSources.entries()]
+    .map(([domain, srcs]) => ({ domain, site: sites.get(domain), score: voters([...srcs]), sources: [...srcs] })), random)
   scored.sort(quietFirst)
 
   // blocked, dismissed or skip-listed after it became a candidate - drop it now

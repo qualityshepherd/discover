@@ -1,16 +1,10 @@
 import { json, xmlAttr } from './utils.js'
+import { opmlDoc } from '../assets/src/opml.js'
 import { getFeed, getFeeds } from './db-feeds.js'
 import { getSourceData } from './db-sources.js'
 import { EDGE_CACHE_CONTROL } from './cache.js'
 
-export const toOpml = (feeds) => {
-  const outlines = feeds.flatMap(f =>
-    (f.sources || []).map(url =>
-      `    <outline type="rss" text="${xmlAttr(f.title)}" xmlUrl="${xmlAttr(url)}"/>`
-    )
-  ).join('\n')
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<opml version="1.0">\n  <head><title>discover</title></head>\n  <body>\n${outlines}\n  </body>\n</opml>`
-}
+export const toOpml = (feeds) => opmlDoc(feeds.flatMap(feed => (feed.sources || []).map(url => ({ title: feed.title, url }))))
 
 // GET /api/discover/:id/opml
 export const handleOpml = async (db, id, reqUrl) => {

@@ -1,4 +1,5 @@
 import { processContent, embedToLazy, escHtml } from '../src/feedRules.js'
+import { feedDomain } from '../src/templates.js'
 
 let feedItems = new Map()
 let feedList = []
@@ -38,7 +39,6 @@ export const closeModal = () => {
   modal.querySelector('.feed-modal-body').innerHTML = ''
 }
 
-const feedDomain = (url) => { try { return new URL(url).hostname } catch { return '' } }
 // a feed's <link> can say javascript: too
 const httpUrl = (url) => { try { return /^https?:$/.test(new URL(url).protocol) ? url : '#' } catch { return '#' } }
 

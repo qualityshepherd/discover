@@ -22,6 +22,7 @@ import { handlePlaylistSourceAdd, handlePlaylistRefresh, handlePlaylistSourceRem
 import { handleCurateGet, handleCurateApprove, handleCurateDismissCandidate } from './discover-admin-curate.js'
 import { handleOpml, handlePlaylistRss } from './discover-opml.js'
 import { guestPost, ownerPost, isOwnerRequest, readerHeaders } from './guest.js'
+import { shuffle } from '../assets/src/shuffle.js'
 
 const cors = (res) => {
   res.headers.set('Access-Control-Allow-Origin', '*')
@@ -65,13 +66,9 @@ const handlePlaylist = async (db, id, shape) => {
 const handleRandom = async (db, shape) => {
   const sources = await getRandomSourcePosts(db)
   const seen = new Set()
-  const all = sources
+  const all = shuffle(sources
     .flatMap(s => (s.posts || []).map(p => ({ ...p, fromPlaylist: s.playlist.title, fromPlaylistId: s.playlist.id, fromPlaylistSlug: s.playlist.slug })))
-    .filter(p => p?.url && !seen.has(p.url) && seen.add(p.url))
-  for (let i = all.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [all[i], all[j]] = [all[j], all[i]]
-  }
+    .filter(p => p?.url && !seen.has(p.url) && seen.add(p.url)))
   return cors(json(all.slice(0, 100).map(shape)))
 }
 

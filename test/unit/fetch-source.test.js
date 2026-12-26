@@ -1,7 +1,9 @@
 import { unit as test } from '../testpup.js'
 import { createServer } from 'node:http'
 import { makeDb, rows } from '../helpers/db.js'
-import { computeFrequency, readLimitedText, feedInfo, trimPosts, fetchSource, fetchAndSaveSource } from '../../worker/fetch-source.js'
+import { makeWeb } from '../helpers/web.js'
+import { saveSourceData, getSourceData } from '../../worker/db-sources.js'
+import { computeFrequency, readLimitedText, feedInfo, trimPosts, fetchSource, fetchAndSaveSource, findImage } from '../../worker/fetch-source.js'
 
 // computeFrequency
 
@@ -130,4 +132,28 @@ test('fetchAndSaveSource: saves post tags so tag pages see it right away', async
     const tagged = rows(db, 'SELECT post_url FROM post_tags WHERE tag = ? ORDER BY post_url', 'music')
     t.deepEqual(tagged.map(r => r.post_url), ['https://local.test/p0', 'https://local.test/p1', 'https://local.test/p2'])
   } finally { feed.close() }
+})
+
+// a blog that's down when you click refresh keeps what it had: the next good
+// fetch replaces it, not the outage
+test('fetchAndSaveSource: a fetch that fails keeps the posts already stored', async t => {
+  const web = await makeWeb({ down: { status: { '/feed.xml': 500 } } })
+  try {
+    const db = makeDb()
+    const url = web.feed('down')
+    await saveSourceData(db, url, { posts: [{ title: 'Kept', url: 'https://down.test/kept' }], image: 'https://down.test/pic.jpg' })
+    await fetchAndSaveSource(db, url)
+    const stored = await getSourceData(db, url)
+    t.deepEqual(stored.posts.map(post => post.title), ['Kept'])
+    t.is(stored.image, 'https://down.test/pic.jpg')
+    t.is(stored.statusCode, 500)
+  } finally { await web.close() }
+})
+
+test('findImage: a relative picture is found against its post', t => {
+  t.is(findImage([{ content: '<p>no picture</p>' }, { content: '<img src="/pic.jpg">', url: 'https://a.test/2026/post' }]), 'https://a.test/pic.jpg')
+})
+
+test('findImage: no picture is null', t => {
+  t.is(findImage([{ content: '<p>words</p>' }]), null)
 })

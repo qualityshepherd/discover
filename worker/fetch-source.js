@@ -1,5 +1,6 @@
 import { parseFeed } from './feedParser.js'
-import { saveSourceData } from './db-sources.js'
+import { saveSourceData, updateSourceMeta, getSourceData } from './db-sources.js'
+import { extractFirstImage } from '../assets/src/feedRules.js'
 import { savePostTags } from './db-search.js'
 
 // Extract the human site URL from RSS/Atom XML (not the feed URL itself)
@@ -94,14 +95,8 @@ export const computeFrequency = (posts) => {
   return 'inactive'
 }
 
-export const findImage = (posts) => {
-  for (const p of (posts || [])) {
-    const m = p.content?.match(/<img[^>]+src=["']([^"']+)["']/i)
-    const src = m?.[1]
-    if (src?.startsWith('http')) return src
-  }
-  return null
-}
+// the first picture in any post, found against its post's url
+export const findImage = posts => (posts || []).map(post => extractFirstImage(post.content, post.url)).find(Boolean) || null
 
 // newest first by date, not feed order: some feeds list oldest first. undated go last
 const byNewest = (a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0)
@@ -109,20 +104,24 @@ const byNewest = (a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0)
 // what we keep of a post, newest 20 - the parser's extras (enclosures etc) stay behind
 export const trimPosts = posts => [...posts].sort(byNewest).slice(0, 20).map(p => ({ title: p.title, url: p.url, date: p.date, author: p.author, feed: p.feed, content: p.content, tags: p.tags }))
 
+// one fetch of one blog, saved - the cron's and the admin's. a failed fetch
+// only records the failure: what's stored stays till a good fetch replaces it
 export const fetchAndSaveSource = async (db, url, domain) => {
-  const now = Date.now()
+  const lastFetched = new Date().toISOString()
   const result = await fetchSource(url, domain)
-  let posts = []; let siteUrl = null; let image = null; let frequency = null
+  let sourceData
   if (result.posts) {
-    frequency = computeFrequency(result.posts)
-    image = findImage(result.posts) || null
-    posts = trimPosts(result.posts)
-    siteUrl = result.siteUrl || null
+    const posts = trimPosts(result.posts)
+    const image = findImage(result.posts) || (await getSourceData(db, url))?.image || null
+    sourceData = { url, siteUrl: result.siteUrl || null, posts, image, frequency: computeFrequency(result.posts), title: posts[0]?.feed?.title || null, statusCode: result.statusCode ?? null, error: null, lastFetched }
+    await saveSourceData(db, url, sourceData)
+    await savePostTags(db, url, posts)
+  } else {
+    await updateSourceMeta(db, url, { statusCode: result.statusCode ?? 0, error: result.error || null, lastFetched })
+    sourceData = await getSourceData(db, url)
   }
-  const sourceData = { url, siteUrl, posts, image, frequency, title: posts[0]?.feed?.title || null, statusCode: result.statusCode ?? null, error: result.error || null, lastFetched: new Date(now).toISOString() }
-  const indexEntry = { url, lastFetched: sourceData.lastFetched, statusCode: sourceData.statusCode, error: sourceData.error, hasPosts: posts.length > 0, latestPostUrl: posts[0]?.url || null, latestPostDate: posts[0]?.date || null, image: sourceData.image, frequency: frequency || null, addedAt: new Date(now).toISOString() }
-  await saveSourceData(db, url, sourceData)
-  if (result.posts) await savePostTags(db, url, posts)
+  const posts = sourceData?.posts || []
+  const indexEntry = { url, lastFetched, statusCode: sourceData?.statusCode ?? null, error: sourceData?.error || null, hasPosts: posts.length > 0, latestPostUrl: posts[0]?.url || null, latestPostDate: posts[0]?.date || null, image: sourceData?.image || null, frequency: sourceData?.frequency || null, addedAt: lastFetched }
   return { sourceData, indexEntry }
 }
 

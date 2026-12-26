@@ -1,4 +1,6 @@
-import { feedsItemTemplate } from '../src/templates.js'
+import { feedsItemTemplate, feedDomain } from '../src/templates.js'
+import { shuffle } from '../src/shuffle.js'
+import { opmlDoc } from '../src/opml.js'
 import { escHtml } from '../src/feedRules.js'
 import { openModal, initModal, resetModal, setFeedContext, getFeedItem } from './modal.js'
 import { renderTag, renderCard } from './render.js'
@@ -45,15 +47,6 @@ const ensurePostTags = async () => {
   postTags = await fetch('/api/discover/tags').then(r => r.json()).catch(() => [])
 }
 
-const shuffle = (arr) => {
-  const a = [...arr]
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]]
-  }
-  return a
-}
-
 const renderBrowse = (entries, tags) => {
   renderTagCloud(tags)
 
@@ -85,10 +78,6 @@ const showHeader = (search, exportBtn) => {
   document.getElementById('btn-export').classList.toggle('hidden', !exportBtn)
 }
 
-const feedDomain = (url) => {
-  try { return new URL(url).hostname } catch { return '' }
-}
-
 const postsToOpmlItems = (posts) => {
   const seen = new Set()
   const items = []
@@ -101,12 +90,8 @@ const postsToOpmlItems = (posts) => {
   return items
 }
 
-const escXml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-
 const downloadOpml = (items, filename) => {
-  const outlines = items.map(({ title, url }) => `    <outline type="rss" text="${escXml(title)}" xmlUrl="${escXml(url)}"/>`).join('\n')
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<opml version="1.0">\n  <head><title>discover</title></head>\n  <body>\n${outlines}\n  </body>\n</opml>`
-  const blob = new Blob([xml], { type: 'text/x-opml' })
+  const blob = new Blob([opmlDoc(items)], { type: 'text/x-opml' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
   a.download = filename

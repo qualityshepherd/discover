@@ -6,7 +6,7 @@ const formatDate = (dateStr) => {
   } catch { return dateStr }
 }
 
-const feedDomain = (url) => {
+export const feedDomain = (url) => {
   try { return new URL(url).hostname } catch { return '' }
 }
 

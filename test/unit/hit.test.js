@@ -1,6 +1,8 @@
+import { createServer } from 'node:http'
 import { unit as test } from '../testpup.js'
 import { makeDb } from '../helpers/db.js'
 import { shouldSkip, identifyRssFeed, trackHit, clearTitleCache } from '../../worker/hit.js'
+import { saveFeed } from '../../worker/db-feeds.js'
 
 test('shouldSkip: skips static extensions', t => { t.ok(shouldSkip('/assets/css/style.css')) })
 test('shouldSkip: skips png', t => { t.ok(shouldSkip('/apple-touch-icon.png')) })
@@ -19,168 +21,97 @@ test('identifyRssFeed: non-feed path returns null', async t => {
   t.is(feed, null)
 })
 
-test('identifyRssFeed: discover playlist feed looks up title from D1', async t => {
-  const mockDb = {
-    prepare (query) {
-      return {
-        bind () {
-          return {
-            first: async () => (query.includes('feeds') ? { id: 'abc123', title: 'Cool Playlist' } : null),
-            all: async () => ({ results: [] })
-          }
-        }
-      }
-    }
-  }
-  const feed = await identifyRssFeed('/api/discover/abc123/rss', { DISCOVER_DB: mockDb })
-  t.is(feed, 'Cool Playlist')
+test('identifyRssFeed: a playlist feed is labeled with its title', async t => {
+  clearTitleCache()
+  const db = makeDb()
+  await saveFeed(db, { id: 'abc123', slug: 'abc123', title: 'Cool Playlist', sources: [] })
+  t.is(await identifyRssFeed('/api/discover/abc123/rss', { DISCOVER_DB: db }), 'Cool Playlist')
 })
 
-test('identifyRssFeed: discover playlist feed falls back to id when lookup fails', async t => {
-  const mockDb = {
-    prepare () {
-      return { bind: () => ({ first: async () => null, all: async () => ({ results: [] }) }) }
-    }
-  }
-  const feed = await identifyRssFeed('/api/discover/missing/rss', { DISCOVER_DB: mockDb })
-  t.is(feed, 'missing')
+test('identifyRssFeed: an unknown playlist is labeled with its id', async t => {
+  clearTitleCache()
+  t.is(await identifyRssFeed('/api/discover/missing/rss', { DISCOVER_DB: makeDb() }), 'missing')
 })
 
+// feed readers poll all day: the title is looked up once, not on every poll
 test('identifyRssFeed: playlist title lookup is memoized across polls', async t => {
   clearTitleCache()
-  let lookups = 0
-  const mockDb = {
-    prepare (query) {
-      return {
-        bind () {
-          return {
-            first: async () => { if (query.includes('FROM feeds')) lookups++; return query.includes('FROM feeds') ? { id: 'memo1', title: 'Memo List' } : null },
-            all: async () => ({ results: [] })
-          }
-        }
-      }
-    }
-  }
-  const env = { DISCOVER_DB: mockDb }
-  t.is(await identifyRssFeed('/api/discover/memo1/rss', env), 'Memo List')
-  t.is(await identifyRssFeed('/api/discover/memo1/rss', env), 'Memo List')
-  t.is(await identifyRssFeed('/api/discover/memo1/rss', env), 'Memo List')
-  t.is(lookups, 1)
+  const db = makeDb()
+  await saveFeed(db, { id: 'memo1', slug: 'memo1', title: 'Memo List', sources: [] })
+  t.is(await identifyRssFeed('/api/discover/memo1/rss', { DISCOVER_DB: db }), 'Memo List')
+  const afterFirst = db.queries
+  t.is(await identifyRssFeed('/api/discover/memo1/rss', { DISCOVER_DB: db }), 'Memo List')
+  t.is(await identifyRssFeed('/api/discover/memo1/rss', { DISCOVER_DB: db }), 'Memo List')
+  t.is(db.queries, afterFirst)
 })
 
-async function withMockFetch (impl, fn) {
-  const originalFetch = globalThis.fetch
-  globalThis.fetch = impl
+// a real server standing in for chalk, keeping what it was sent
+const chalk = async () => {
+  const hits = []
+  const server = createServer((req, res) => {
+    let body = ''
+    req.on('data', chunk => { body += chunk })
+    req.on('end', () => {
+      hits.push({ secret: req.headers['x-hit-secret'], ...JSON.parse(body) })
+      res.end('ok')
+    })
+  })
+  await new Promise(resolve => server.listen(0, resolve))
+  return { hits, url: `http://127.0.0.1:${server.address().port}/hit`, close: () => new Promise(resolve => server.close(resolve)) }
+}
+
+// sends one request through trackHit, returns what chalk got
+const sendHit = async (path, { headers = { 'cf-connecting-ip': '1.2.3.4' }, env = {}, status } = {}) => {
+  const chalkServer = await chalk()
   try {
-    await fn()
-  } finally {
-    globalThis.fetch = originalFetch
-  }
+    const req = new Request(`https://discover.brine.dev${path}`, { headers })
+    await trackHit(req, { CHALK_URL: chalkServer.url, CHALK_HIT_SECRET: 'secret', DOMAIN_NAME: 'discover.brine.dev', ...env }, status)
+    return chalkServer.hits
+  } finally { await chalkServer.close() }
 }
 
 test('trackHit: forwards raw signal to chalk', async t => {
-  let captured = null
-  await withMockFetch(async (url, init) => {
-    captured = { url, init }
-    return new Response('ok')
-  }, async () => {
-    const req = new Request('https://discover.brine.dev/', {
-      headers: { 'cf-connecting-ip': '1.2.3.4', 'user-agent': 'Mozilla/5.0' }
-    })
-    await trackHit(req, { CHALK_HIT_SECRET: 'secret', DOMAIN_NAME: 'discover.brine.dev' })
-  })
-
-  t.ok(captured !== null)
-  t.is(captured.url, 'https://chalk.brine.dev/hit')
-  t.is(captured.init.headers['x-hit-secret'], 'secret')
-
-  const body = JSON.parse(captured.init.body)
-  t.is(body.domain, 'discover.brine.dev')
-  t.is(body.path, '/')
-  t.is(body.ip, '1.2.3.4')
-  t.is(body.ua, 'Mozilla/5.0')
-  t.is(body.rss_feed, null)
+  const [hit] = await sendHit('/', { headers: { 'cf-connecting-ip': '1.2.3.4', 'user-agent': 'Mozilla/5.0' } })
+  t.is(hit.secret, 'secret')
+  t.is(hit.domain, 'discover.brine.dev')
+  t.is(hit.path, '/')
+  t.is(hit.ip, '1.2.3.4')
+  t.is(hit.ua, 'Mozilla/5.0')
+  t.is(hit.rss_feed, null)
 })
 
 test('trackHit: forwards the response status when provided', async t => {
-  let captured = null
-  await withMockFetch(async (url, init) => { captured = init; return new Response('ok') }, async () => {
-    const req = new Request('https://discover.brine.dev/nonexistent', {
-      headers: { 'cf-connecting-ip': '1.2.3.4' }
-    })
-    await trackHit(req, { CHALK_HIT_SECRET: 'secret', DOMAIN_NAME: 'discover.brine.dev' }, 404)
-  })
-
-  const body = JSON.parse(captured.body)
-  t.is(body.status, 404)
+  const [hit] = await sendHit('/nonexistent', { status: 404 })
+  t.is(hit.status, 404)
 })
 
 test('trackHit: a playlist feed under /api is not skipped', async t => {
-  let captured = null
-  await withMockFetch(async (url, init) => { captured = init; return new Response('ok') }, async () => {
-    const req = new Request('https://discover.brine.dev/api/discover/unlisted/rss', {
-      headers: { 'cf-connecting-ip': '1.2.3.4' }
-    })
-    await trackHit(req, { CHALK_HIT_SECRET: 'secret', DOMAIN_NAME: 'discover.brine.dev', DISCOVER_DB: makeDb() })
-  })
-
-  t.ok(captured !== null)
-  const body = JSON.parse(captured.body)
-  t.is(body.rss_feed, 'unlisted')
+  clearTitleCache()
+  const [hit] = await sendHit('/api/discover/unlisted/rss', { env: { DISCOVER_DB: makeDb() } })
+  t.is(hit.rss_feed, 'unlisted')
 })
 
 test('trackHit: does not forward other /api requests', async t => {
-  let called = false
-  await withMockFetch(async () => { called = true; return new Response('ok') }, async () => {
-    const req = new Request('https://discover.brine.dev/api/discover/admin/status', {
-      headers: { 'cf-connecting-ip': '1.2.3.4' }
-    })
-    await trackHit(req, { CHALK_HIT_SECRET: 'secret', DOMAIN_NAME: 'discover.brine.dev' })
-  })
-
-  t.falsy(called)
+  t.is((await sendHit('/api/discover/admin/status')).length, 0)
 })
 
 test('trackHit: does not forward asset requests', async t => {
-  let called = false
-  await withMockFetch(async () => { called = true; return new Response('ok') }, async () => {
-    const req = new Request('https://discover.brine.dev/assets/css/style.css', {
-      headers: { 'cf-connecting-ip': '1.2.3.4' }
-    })
-    await trackHit(req, { CHALK_HIT_SECRET: 'secret', DOMAIN_NAME: 'discover.brine.dev' })
-  })
-
-  t.falsy(called)
+  t.is((await sendHit('/assets/css/style.css')).length, 0)
 })
 
 test('trackHit: does nothing without CHALK_HIT_SECRET configured', async t => {
-  let called = false
-  await withMockFetch(async () => { called = true; return new Response('ok') }, async () => {
-    const req = new Request('https://discover.brine.dev/', { headers: { 'cf-connecting-ip': '1.2.3.4' } })
-    await trackHit(req, {})
-  })
+  t.is((await sendHit('/', { env: { CHALK_HIT_SECRET: undefined } })).length, 0)
+})
 
-  t.falsy(called)
+// a fork with no CHALK_URL sends nothing anywhere
+test('trackHit: does nothing without CHALK_URL configured', async t => {
+  t.is((await sendHit('/', { env: { CHALK_URL: undefined } })).length, 0)
 })
 
 test('trackHit: does nothing without a resolvable IP', async t => {
-  let called = false
-  await withMockFetch(async () => { called = true; return new Response('ok') }, async () => {
-    const req = new Request('https://discover.brine.dev/')
-    await trackHit(req, { CHALK_HIT_SECRET: 'secret', DOMAIN_NAME: 'discover.brine.dev' })
-  })
-
-  t.falsy(called)
+  t.is((await sendHit('/', { headers: {} })).length, 0)
 })
 
 test('trackHit: respects discover_skip cookie', async t => {
-  let called = false
-  await withMockFetch(async () => { called = true; return new Response('ok') }, async () => {
-    const req = new Request('https://discover.brine.dev/', {
-      headers: { 'cf-connecting-ip': '1.2.3.4', cookie: 'discover_skip=1' }
-    })
-    await trackHit(req, { CHALK_HIT_SECRET: 'secret', DOMAIN_NAME: 'discover.brine.dev' })
-  })
-
-  t.falsy(called)
+  t.is((await sendHit('/', { headers: { 'cf-connecting-ip': '1.2.3.4', cookie: 'discover_skip=1' } })).length, 0)
 })

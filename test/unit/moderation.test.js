@@ -1,34 +1,35 @@
 import { unit as test } from '../testpup.js'
-import { isBlocked, isUrlBlocked } from '../../worker/db-moderation.js'
+import { makeDb } from '../helpers/db.js'
+import { isBlocked, isUrlBlocked, saveBlocked } from '../../worker/db-moderation.js'
 
-// isBlocked
-//
-const fakeBlockedDb = (list) => ({
-  prepare: () => ({ all: async () => ({ results: list.map(d => ({ domain: d })) }) })
-})
+const blockedDb = async (list) => {
+  const db = makeDb()
+  await saveBlocked(db, list)
+  return db
+}
 
 test('isBlocked: returns false when blocked list is empty', async t => {
-  t.falsy(await isBlocked(fakeBlockedDb([]), ['https://example.com/feed.xml']))
+  t.falsy(await isBlocked(await blockedDb([]), ['https://example.com/feed.xml']))
 })
 
 test('isBlocked: matches full URL substring', async t => {
-  t.ok(await isBlocked(fakeBlockedDb(['badsite.com']), ['https://badsite.com/feed.xml']))
+  t.ok(await isBlocked(await blockedDb(['badsite.com']), ['https://badsite.com/feed.xml']))
 })
 
 test('isBlocked: matches hostname with www stripped', async t => {
-  t.ok(await isBlocked(fakeBlockedDb(['badsite.com']), ['https://www.badsite.com/feed.xml']))
+  t.ok(await isBlocked(await blockedDb(['badsite.com']), ['https://www.badsite.com/feed.xml']))
 })
 
 test('isBlocked: does not block unrelated domain', async t => {
-  t.falsy(await isBlocked(fakeBlockedDb(['badsite.com']), ['https://goodsite.com/feed.xml']))
+  t.falsy(await isBlocked(await blockedDb(['badsite.com']), ['https://goodsite.com/feed.xml']))
 })
 
 test('isBlocked: returns true if any source matches', async t => {
-  t.ok(await isBlocked(fakeBlockedDb(['badsite.com']), ['https://ok.com/feed.xml', 'https://badsite.com/feed.xml']))
+  t.ok(await isBlocked(await blockedDb(['badsite.com']), ['https://ok.com/feed.xml', 'https://badsite.com/feed.xml']))
 })
 
 test('isBlocked: handles invalid url without throwing', async t => {
-  t.falsy(await isBlocked(fakeBlockedDb(['badsite.com']), ['not-a-url']))
+  t.falsy(await isBlocked(await blockedDb(['badsite.com']), ['not-a-url']))
 })
 
 // isUrlBlocked — hostname-exact-or-subdomain match, not a bare substring

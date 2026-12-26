@@ -65,9 +65,10 @@ export const findFeedLink = (html, base) => {
 
 // Every answer is checked by reading it: a content-type saying "xml" isn't
 // proof (app pages and error pages say it too - play.google.com/atom.xml).
-// seen.html gets the homepage, so its consent signals cost no extra fetch
-export const probeFeedUrl = async (domain, myDomain, _fetch = fetch, seen = {}) => {
-  const get = (url, ms) => _fetch(url, { signal: AbortSignal.timeout(ms), headers: { 'User-Agent': discoverUA(myDomain) } })
+// site is where the link pointed: scheme, host and port. seen.html gets the
+// homepage, so its consent signals cost no extra fetch
+export const probeFeedUrl = async (site, myDomain, seen = {}) => {
+  const get = (url, ms) => fetch(url, { signal: AbortSignal.timeout(ms), headers: { 'User-Agent': discoverUA(myDomain) } })
   const isFeed = async (url) => {
     try {
       const res = await get(url, 4000)
@@ -75,23 +76,23 @@ export const probeFeedUrl = async (domain, myDomain, _fetch = fetch, seen = {}) 
     } catch { return false }
   }
   try {
-    const res = await get(`https://${domain}`, 5000)
+    const res = await get(site, 5000)
     if (res.ok) {
       seen.html = await res.text()
-      const declared = findFeedLink(seen.html, `https://${domain}/`)
+      const declared = findFeedLink(seen.html, `${site}/`)
       if (declared && await isFeed(declared)) return declared
     }
   } catch {}
   for (const p of ['/feed', '/rss', '/atom.xml', '/feed.xml', '/rss.xml', '/index.xml']) {
-    if (await isFeed(`https://${domain}${p}`)) return `https://${domain}${p}`
+    if (await isFeed(`${site}${p}`)) return `${site}${p}`
   }
   return null
 }
 
 // find the feed, then read it for real so the checks have posts to look at
-export const probeCandidate = async (domain, myDomain) => {
+const probeCandidate = async (site, myDomain) => {
   const seen = {}
-  const feedUrl = await probeFeedUrl(domain, myDomain, fetch, seen)
+  const feedUrl = await probeFeedUrl(site, myDomain, seen)
   if (!feedUrl) return null
   const r = await fetchSource(feedUrl, myDomain)
   return { feedUrl, posts: r.posts || [], siteUrl: r.siteUrl || null, language: r.language || null, generator: r.generator || null, consent: consentSignals(seen.html) }
@@ -127,7 +128,7 @@ export const sameSite = (known) => {
   }
 }
 
-export const buildCurateCandidates = async (db, sourceUrls, freshData, _probe = probeCandidate, myDomain, _random = Math.random, { probes = PROBES_PER_RUN, now: nowMs = Date.now() } = {}) => {
+export const buildCurateCandidates = async (db, sourceUrls, freshData, myDomain, random = Math.random, { probes = PROBES_PER_RUN, now: nowMs = Date.now() } = {}) => {
   if (!freshData.size) return { probed: 0, passed: 0 }
 
   const knownDomains = new Set(sourceUrls.map(bareHost).filter(Boolean))
@@ -143,6 +144,8 @@ export const buildCurateCandidates = async (db, sourceUrls, freshData, _probe = 
   const blocked = await getBlocked(db)
   const isOut = domain => !domain || SKIP_CURATE_DOMAINS.has(domain) || dismissed.has(domain) || isUrlBlocked(`https://${domain}`, blocked)
   const domainSources = new Map()
+  // the first link to each domain is where its probe goes
+  const sites = new Map()
 
   for (const [sourceUrl, data] of freshData) {
     if (!data?.posts?.length) continue
@@ -160,6 +163,7 @@ export const buildCurateCandidates = async (db, sourceUrls, freshData, _probe = 
           if (domain === fromDomain) continue
           if (VIDEO_DOMAINS.has(domain) || SKIP_CURATE_DOMAINS.has(domain)) continue
           if (isKnown(domain) || isOut(domain)) continue
+          if (!sites.has(domain)) sites.set(domain, link.origin)
           if (!domainSources.has(domain)) domainSources.set(domain, new Set())
           domainSources.get(domain).add(fromDomain)
         } catch {}
@@ -170,11 +174,11 @@ export const buildCurateCandidates = async (db, sourceUrls, freshData, _probe = 
   if (!domainSources.size) return { probed: 0, passed: 0 }
 
   const scored = [...domainSources.entries()]
-    .map(([domain, srcs]) => ({ domain, score: voters([...srcs]), sources: [...srcs] }))
+    .map(([domain, srcs]) => ({ domain, site: sites.get(domain), score: voters([...srcs]), sources: [...srcs] }))
   // shuffle then a stable sort, so ties come out random. in scan order one
   // prolific linker's list ate every probe turn
   for (let i = scored.length - 1; i > 0; i--) {
-    const j = Math.floor(_random() * (i + 1));
+    const j = Math.floor(random() * (i + 1));
     [scored[i], scored[j]] = [scored[j], scored[i]]
   }
   scored.sort(quietFirst)
@@ -203,8 +207,8 @@ export const buildCurateCandidates = async (db, sourceUrls, freshData, _probe = 
   const tried = new Set(live.map(c => c.domain))
   const newToProbe = scored.filter(({ domain }) => !tried.has(domain)).slice(0, probes)
 
-  const probeOne = async ({ domain, score, sources }) => {
-    const found = await _probe(domain, myDomain)
+  const probeOne = async ({ domain, site, score, sources }) => {
+    const found = await probeCandidate(site, myDomain)
     const stats = found ? feedStats(found, domain, knownDomains) : null
     // an alias host can lead to a blog we have. rachelandrewcouk.onyx-sites.io
     // is rachelandrew.co.uk, and the feed it hands back says so
@@ -240,12 +244,12 @@ export const buildCurateCandidates = async (db, sourceUrls, freshData, _probe = 
 // run's batch, so it's the heaviest pass here
 const CURATE_EVERY_MS = 86400000
 
-export const maybeBuildCurateCandidates = async (db, allSourceUrls, freshData, myDomain, _probe = probeCandidate, now = Date.now()) => {
+export const maybeBuildCurateCandidates = async (db, allSourceUrls, freshData, myDomain, now = Date.now()) => {
   const last = await getCronState(db, 'curate:lastRun')
   if (last && now - Date.parse(last) < CURATE_EVERY_MS) return false
   const stored = await getSourceDataBulk(db, allSourceUrls.filter(u => !freshData.has(u)))
   const all = new Map([...stored, ...freshData])
-  await buildCurateCandidates(db, allSourceUrls, all, _probe, myDomain, Math.random, { now })
+  await buildCurateCandidates(db, allSourceUrls, all, myDomain, Math.random, { now })
   await setCronState(db, 'curate:lastRun', new Date(now).toISOString())
   return true
 }

@@ -272,7 +272,7 @@ export const handleDiscover = async (req, env, ctx) => {
     // stored posts only - a source the cron hasn't fetched yet waits for it
     const sourceUrls = await getAllSourceUrls(db)
     const freshData = await getSourceDataBulk(db, sourceUrls)
-    const curate = await buildCurateCandidates(db, sourceUrls, freshData, undefined, env.DOMAIN_NAME, Math.random, { probes: REBUILD_PROBES })
+    const curate = await buildCurateCandidates(db, sourceUrls, freshData, env.DOMAIN_NAME, Math.random, { probes: REBUILD_PROBES })
     return json({ ok: true, sources: freshData.size, ...curate })
   }
   if (method === 'POST' && path === '/api/discover/admin/check') {

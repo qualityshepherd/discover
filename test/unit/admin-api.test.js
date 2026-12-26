@@ -1,7 +1,8 @@
-// The admin API through the real router, on a real database. Outbound
-// fetches are stubbed with fake feeds.
+// The admin API through the real router, on a real database, fetching
+// real feeds from a local web of blogs.
 import { unit as test } from '../testpup.js'
 import { makeDb, rows } from '../helpers/db.js'
+import { makeWeb } from '../helpers/web.js'
 import { handleDiscover } from '../../worker/discover.js'
 import { createSession } from '../../worker/db-auth.js'
 import { saveFeed, getFeed } from '../../worker/db-feeds.js'
@@ -29,21 +30,14 @@ const setup = async () => {
   return { db, call }
 }
 
-// rss with n posts of len characters each
-const rss = (n = 3, len = 800) => `<?xml version="1.0"?><rss version="2.0"><channel><title>A blog</title><link>https://x.test/</link>${
-  Array.from({ length: n }, (_, i) => `<item><title>p${i}</title><link>https://x.test/${i}</link><pubDate>${new Date(Date.now() - (i + 1) * 864e6).toUTCString()}</pubDate><description><![CDATA[<p>${'word '.repeat(len / 5)}</p>]]></description></item>`).join('')
-}</channel></rss>`
+// a blog whose feed carries whole posts, and one that sends teasers
+const FULL = { posts: [1, 2, 3].map(() => ({ text: `<p>${'word '.repeat(160)}</p>` })) }
+const TEASER = { truncated: true, posts: [{}, {}, {}] }
 
-// swaps global fetch for a map of url -> body; returns the urls it was asked for
-const stubFetch = (pages) => {
-  const asked = []
-  const real = globalThis.fetch
-  globalThis.fetch = async (url) => {
-    asked.push(String(url))
-    const body = pages[String(url)]
-    return body ? new Response(body, { status: 200 }) : new Response('nope', { status: 404 })
-  }
-  return { asked, restore: () => { globalThis.fetch = real } }
+// a local web for one test, closed when it's done
+const withWeb = async (blogs, fn) => {
+  const web = await makeWeb(blogs)
+  try { await fn(web) } finally { await web.close() }
 }
 
 // the gate
@@ -129,25 +123,23 @@ test('reject pending: the blog is remembered so curate does not offer it back', 
 
 test('add source: a second feed from a blog already here asks first and fetches nothing', async t => {
   const { db, call } = await setup()
-  await saveSourceData(db, 'https://example.test/feed', { posts: [] })
-  const f = stubFetch({ 'https://www.example.test/rss.xml': rss() })
-  try {
-    const { body } = await call('POST', '/api/discover/admin/source', { url: 'https://www.example.test/rss.xml' })
-    t.is(body.duplicateOf, 'https://example.test/feed')
-    t.is(f.asked.length, 0)
+  await withWeb({ example: FULL, 'www.example': FULL }, async web => {
+    await saveSourceData(db, web.feed('example'), { posts: [] })
+    const { body } = await call('POST', '/api/discover/admin/source', { url: web.feed('www.example') })
+    t.is(body.duplicateOf, web.feed('example'))
+    t.is(web.hits.length, 0)
     t.is(rows(db, 'SELECT url FROM sources').length, 1)
-  } finally { f.restore() }
+  })
 })
 
 test('add source: force adds it anyway', async t => {
   const { db, call } = await setup()
-  await saveSourceData(db, 'https://example.test/feed', { posts: [] })
-  const f = stubFetch({ 'https://www.example.test/rss.xml': rss() })
-  try {
-    const { body } = await call('POST', '/api/discover/admin/source', { url: 'https://www.example.test/rss.xml', force: true })
+  await withWeb({ example: FULL, 'www.example': FULL }, async web => {
+    await saveSourceData(db, web.feed('example'), { posts: [] })
+    const { body } = await call('POST', '/api/discover/admin/source', { url: web.feed('www.example'), force: true })
     t.ok(body.ok)
     t.is(rows(db, 'SELECT url FROM sources').length, 2)
-  } finally { f.restore() }
+  })
 })
 
 test('add source: the exact same feed is just "existing"', async t => {
@@ -199,67 +191,59 @@ test('playlist delete: the blogs keep their other playlists', async t => {
 
 test('validate: excerpts, same blog, and exact duplicates each get their status', async t => {
   const { db, call } = await setup()
-  await saveFeed(db, { id: 'p1', slug: 'p1', title: 'one', sources: ['https://here.test/feed'] })
-  const f = stubFetch({
-    'https://teaser.test/feed': rss(3, 50),
-    'https://www.here.test/rss.xml': rss()
-  })
-  try {
+  await withWeb({ teaser: TEASER, here: FULL, 'www.here': FULL }, async web => {
+    await saveFeed(db, { id: 'p1', slug: 'p1', title: 'one', sources: [web.feed('here')] })
     const { body } = await call('POST', '/api/discover/admin/validate', {
-      urls: ['https://teaser.test/feed', 'https://www.here.test/rss.xml', 'https://here.test/feed']
+      urls: [web.feed('teaser'), web.feed('www.here'), web.feed('here')]
     })
     const by = Object.fromEntries(body.map(r => [r.url, r]))
-    t.is(by['https://teaser.test/feed'].status, 'truncated')
-    t.is(by['https://www.here.test/rss.xml'].status, 'valid')
-    t.is(by['https://www.here.test/rss.xml'].duplicateOf, 'https://here.test/feed')
-    t.is(by['https://here.test/feed'].status, 'duplicate')
-  } finally { f.restore() }
+    t.is(by[web.feed('teaser')].status, 'truncated')
+    t.is(by[web.feed('www.here')].status, 'valid')
+    t.is(by[web.feed('www.here')].duplicateOf, web.feed('here'))
+    t.is(by[web.feed('here')].status, 'duplicate')
+  })
 })
 
 // the public suggest box
 
 test('submit: a good feed lands in pending with its stats', async t => {
   const { db, call } = await setup()
-  const f = stubFetch({ 'https://fresh.test/feed': rss() })
-  try {
-    t.ok((await call('POST', '/api/discover/submit', { url: 'https://fresh.test/feed' }, null)).body.ok)
-    const [p] = await getPending(db)
-    t.is(p.url, 'https://fresh.test/feed')
-    t.ok(p.stats.fullText)
-  } finally { f.restore() }
+  await withWeb({ fresh: FULL }, async web => {
+    t.ok((await call('POST', '/api/discover/submit', { url: web.feed('fresh') }, null)).body.ok)
+    const [pending] = await getPending(db)
+    t.is(pending.url, web.feed('fresh'))
+    t.ok(pending.stats.fullText)
+  })
 })
 
 test('submit: excerpts and a blog already here are dropped without a word', async t => {
   const { db, call } = await setup()
-  await saveSourceData(db, 'https://here.test/feed', { posts: [] })
-  const f = stubFetch({ 'https://teaser.test/feed': rss(3, 50), 'https://www.here.test/rss.xml': rss() })
-  try {
-    t.ok((await call('POST', '/api/discover/submit', { url: 'https://teaser.test/feed' }, null)).body.ok)
-    t.ok((await call('POST', '/api/discover/submit', { url: 'https://www.here.test/rss.xml' }, null)).body.ok)
+  await withWeb({ teaser: TEASER, 'www.here': FULL }, async web => {
+    await saveSourceData(db, web.feed('here'), { posts: [] })
+    t.ok((await call('POST', '/api/discover/submit', { url: web.feed('teaser') }, null)).body.ok)
+    t.ok((await call('POST', '/api/discover/submit', { url: web.feed('www.here') }, null)).body.ok)
     t.is((await getPending(db)).length, 0)
-    t.ok(!f.asked.includes('https://www.here.test/rss.xml'))
-  } finally { f.restore() }
+    t.is(web.hitsFor('www.here').length, 0)
+  })
 })
 
 test('submit: a dismissed domain still gets through - a human typed it in', async t => {
   const { db, call } = await setup()
-  db.sqlite.exec("INSERT INTO dismissed_domains (domain) VALUES ('fresh.test')")
-  const f = stubFetch({ 'https://fresh.test/feed': rss() })
-  try {
-    await call('POST', '/api/discover/submit', { url: 'https://fresh.test/feed' }, null)
+  db.sqlite.exec("INSERT INTO dismissed_domains (domain) VALUES ('fresh.localhost')")
+  await withWeb({ fresh: FULL }, async web => {
+    await call('POST', '/api/discover/submit', { url: web.feed('fresh') }, null)
     t.is((await getPending(db)).length, 1)
-  } finally { f.restore() }
+  })
 })
 
 test('submit: a blocked domain never does', async t => {
   const { db, call } = await setup()
-  db.sqlite.exec("INSERT INTO blocked (domain) VALUES ('fresh.test')")
-  const f = stubFetch({ 'https://fresh.test/feed': rss() })
-  try {
-    await call('POST', '/api/discover/submit', { url: 'https://fresh.test/feed' }, null)
+  db.sqlite.exec("INSERT INTO blocked (domain) VALUES ('fresh.localhost')")
+  await withWeb({ fresh: FULL }, async web => {
+    await call('POST', '/api/discover/submit', { url: web.feed('fresh') }, null)
     t.is((await getPending(db)).length, 0)
-    t.is(f.asked.length, 0)
-  } finally { f.restore() }
+    t.is(web.hits.length, 0)
+  })
 })
 
 // approving from pending
@@ -267,16 +251,15 @@ test('submit: a blocked domain never does', async t => {
 test('approve: the feed is fetched right away, not left for the cron', async t => {
   const { db, call } = await setup()
   await saveFeed(db, { id: 'p1', slug: 'p1', title: 'one', sources: [] })
-  await savePending(db, [{ url: 'https://new.test/feed', title: 'new' }])
-  const f = stubFetch({ 'https://new.test/feed': rss() })
-  try {
-    t.ok((await call('POST', '/api/discover/admin/approve', { url: 'https://new.test/feed', playlistId: 'p1' })).body.ok)
+  await withWeb({ new: FULL }, async web => {
+    await savePending(db, [{ url: web.feed('new'), title: 'new' }])
+    t.ok((await call('POST', '/api/discover/admin/approve', { url: web.feed('new'), playlistId: 'p1' })).body.ok)
     const feed = await getFeed(db, 'p1')
-    t.deepEqual(feed.sources, ['https://new.test/feed'])
+    t.deepEqual(feed.sources, [web.feed('new')])
     t.is(feed.previewPosts.length, 1)
-    t.ok(rows(db, 'SELECT last_fetched FROM sources WHERE url = ?', 'https://new.test/feed')[0].last_fetched)
+    t.ok(rows(db, 'SELECT last_fetched FROM sources WHERE url = ?', web.feed('new'))[0].last_fetched)
     t.is((await getPending(db)).length, 0)
-  } finally { f.restore() }
+  })
 })
 
 test('approve: with no playlist it refuses and the feed stays pending', async t => {
@@ -292,23 +275,23 @@ test('approve: with no playlist it refuses and the feed stays pending', async t 
 test('a feed curate found as /feed/ is stored, fetched, refreshed and removed under one url', async t => {
   const { db, call } = await setup()
   await saveFeed(db, { id: 'p1', slug: 'p1', title: 'one', sources: [] })
-  await saveCandidates(db, [cand('slash.test', { feedUrl: 'https://slash.test/feed/' })])
-  const f = stubFetch({ 'https://slash.test/feed': rss() })
-  try {
-    await call('POST', '/api/discover/admin/curate/approve', { domain: 'slash.test', feedUrl: 'https://slash.test/feed/' })
-    t.is((await getPending(db))[0].url, 'https://slash.test/feed')
+  await withWeb({ slash: FULL }, async web => {
+    const feed = web.feed('slash')
+    await saveCandidates(db, [cand('slash.localhost', { feedUrl: `${feed}/` })])
+    await call('POST', '/api/discover/admin/curate/approve', { domain: 'slash.localhost', feedUrl: `${feed}/` })
+    t.is((await getPending(db))[0].url, feed)
 
-    await call('POST', '/api/discover/admin/approve', { url: 'https://slash.test/feed', playlistId: 'p1' })
-    t.deepEqual((await getFeed(db, 'p1')).sources, ['https://slash.test/feed'])
-    t.deepEqual(rows(db, 'SELECT url FROM sources').map(r => r.url), ['https://slash.test/feed'])
+    await call('POST', '/api/discover/admin/approve', { url: feed, playlistId: 'p1' })
+    t.deepEqual((await getFeed(db, 'p1')).sources, [feed])
+    t.deepEqual(rows(db, 'SELECT url FROM sources').map(r => r.url), [feed])
 
     // refresh with the slash, the way the page might send it - same row
-    await call('POST', '/api/discover/admin/source/refresh', { url: 'https://slash.test/feed/' })
+    await call('POST', '/api/discover/admin/source/refresh', { url: `${feed}/` })
     t.is(rows(db, 'SELECT url FROM sources').length, 1)
 
-    await call('DELETE', '/api/discover/admin/p1/sources', { url: 'https://slash.test/feed/' })
+    await call('DELETE', '/api/discover/admin/p1/sources', { url: `${feed}/` })
     t.deepEqual((await getFeed(db, 'p1')).sources, [])
-  } finally { f.restore() }
+  })
 })
 
 test('saveFeed never stores a trailing slash, and two spellings of one feed collapse', async t => {
@@ -331,11 +314,8 @@ test('rebuild candidates: finds candidates and writes no mentions', async t => {
   await saveSourceData(db, 'https://a.test/feed', { posts: [{ url: 'https://a.test/1', title: 'one', content: '<p><a href="https://bob.test/x">x</a></p>' }] })
   await saveSourceData(db, 'https://bob.test/feed', { posts: [] })
   await saveFeed(db, { id: 'p1', slug: 'p1', title: 'one', sources: ['https://a.test/feed', 'https://bob.test/feed'] })
-  const stub = stubFetch({})
-  try {
-    const { status, body } = await call('POST', '/api/discover/admin/rebuild-candidates')
-    t.is(status, 200)
-    t.ok(body.ok)
-  } finally { stub.restore() }
+  const { status, body } = await call('POST', '/api/discover/admin/rebuild-candidates')
+  t.is(status, 200)
+  t.ok(body.ok)
   t.is(rows(db, 'SELECT * FROM mentions').length, 0)
 })

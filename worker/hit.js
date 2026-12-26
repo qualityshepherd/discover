@@ -46,7 +46,8 @@ export async function identifyRssFeed (path, env) {
 }
 
 export async function trackHit (req, env, status) {
-  if (!env.CHALK_HIT_SECRET) return
+  // a fork with no CHALK_URL sends nothing anywhere
+  if (!env.CHALK_URL || !env.CHALK_HIT_SECRET) return
 
   const url = new URL(req.url)
   const path = url.searchParams.get('path') || (url.pathname + (url.search || ''))
@@ -71,7 +72,7 @@ export async function trackHit (req, env, status) {
     if (referer && new URL(referer).hostname !== new URL(req.url).hostname) referrer = referer
   } catch {}
 
-  await fetch('https://chalk.brine.dev/hit', {
+  await fetch(env.CHALK_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-hit-secret': env.CHALK_HIT_SECRET },
     body: JSON.stringify({

@@ -468,11 +468,12 @@ a.feed-body:hover {
   -webkit-box-orient: vertical;
 }
 
+/* round, like blogroll's pictures */
 .feed-thumb {
   width: 100px;
   height: 100px;
   object-fit: cover;
-  border-radius: 4px;
+  border-radius: 50%;
   flex-shrink: 0;
 }
 
